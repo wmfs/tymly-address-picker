@@ -201,6 +201,22 @@
             @load="staticMapLoaded = true"
             @error="staticMapFailed = true"
           >
+          <!-- Same pin as the selected marker on the results map. The map is centred on the address, so its tip sits in the middle -->
+          <svg
+            v-if="staticMapLoaded"
+            class="tap__static-pin"
+            viewBox="0 0 30 40"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <path
+              d="M15 1.5C7.5 1.5 1.5 7.4 1.5 14.8c0 9.9 13.5 23.7 13.5 23.7s13.5-13.8 13.5-23.7C28.5 7.4 22.5 1.5 15 1.5z"
+              :fill="config.selectedMarkerColor"
+              stroke="#ffffff"
+              stroke-width="2.5"
+            />
+            <circle cx="15" cy="15" r="5.5" fill="#ffffff" />
+          </svg>
         </div>
         <dl class="tap__summary">
           <div>
@@ -609,7 +625,7 @@ export default {
       if (!token) return null
       const { latitude, longitude } = this.selected
       const at = `${longitude},${latitude}`
-      return `https://api.mapbox.com/styles/v1/mapbox/streets-v11/static/pin-l+1d70b8(${at})/${at},16,0/600x340@2x?access_token=${encodeURIComponent(token)}`
+      return `https://api.mapbox.com/styles/v1/mapbox/streets-v11/static/${at},16,0/600x340@2x?access_token=${encodeURIComponent(token)}`
     },
     mapHint () {
       const shown = this.resultsWithPoints.length
@@ -1206,6 +1222,7 @@ function normalise (s) {
 }
 .tap__static-map { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.2s; }
 .tap__static-map--loaded { opacity: 1; }
+.tap__static-pin { position: absolute; left: 50%; bottom: 50%; width: 30px; height: 40px; transform: translateX(-50%); pointer-events: none; }
 .tap__results { transition: opacity 0.15s; }
 .tap__results--busy { opacity: 0.5; pointer-events: none; }
 .tap__map :deep(.q-card) { margin-bottom: 0; }
