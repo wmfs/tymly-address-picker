@@ -54,7 +54,7 @@ Then use `Input.Address` in a card template. `@wmfs/cardscript-to-quasar` render
 All optional, see the `Input.Address` definition in `@wmfs/cardscript-schema`:
 `idPrefix`, `title`, `subtitle`, `placeholder`, `searchEndpoint` (default `wmfs_addressPickerSearch_1_0`),
 `detailsEndpoint` (default `wmfs_addressPickerDetails_1_0`, `false` to turn off),
-`searchFields`, `resultsPerPage`, `tooManyResults`, `searchAsYouType`, `allowGeoLocation`, `showMap`, `markerClick` (`confirm` or `select`), `markerActionLabel`,
+`searchFields`, `resultsPerPage`, `tooManyResults`, `searchAsYouType`, `allowGeoLocation`, `showMap`, `markerClick` (`confirm` or `select`), `markerActionLabel`, `markerShape` (`pin` or `dot`), `markerColor`, `selectedMarkerColor`, `showSelectedMarkerLabel`,
 `allowManualEntry`, `manualEntryTitle`, `manualEntryNotice`, `manualEntryFields`, `onSelectionEndpoint`, `validation`.
 
 ### Data written (prefixed with `idPrefix_` when set)
