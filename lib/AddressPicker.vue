@@ -224,6 +224,13 @@
             />
             <circle cx="15" cy="15" r="5.5" :fill="config.markerOutlineColor" />
           </svg>
+          <!-- Short label next to the pin, as on the results map. Hidden from screen readers: the heading above says the same -->
+          <span
+            v-if="staticMapLoaded && staticPinLabel"
+            class="tap__static-label"
+            aria-hidden="true"
+            :style="{ color: config.selectedMarkerColor, '--tap-halo': config.markerOutlineColor }"
+          >{{ staticPinLabel }}</span>
         </div>
         <dl class="tap__summary">
           <div>
@@ -637,6 +644,12 @@ export default {
       return (this.details && this.details.status) || (this.selected && this.selected.status) || null
     },
     // Still image for the chosen address: lighter than a live map, and it's what the design shows
+    // Same short label as the selected pin on the results map
+    staticPinLabel () {
+      if (this.config.showSelectedMarkerLabel === false || !this.selected) return ''
+      const text = String(this.selected.line || String(this.selected.label || '').split(',')[0]).trim()
+      return text.length > 22 ? text.slice(0, 21).trimEnd() + '…' : text
+    },
     staticMapUrl () {
       if (!this.selectedHasPoint) return null
       const token = this.mapboxAccessToken || mapboxToken()
@@ -1252,6 +1265,12 @@ function normalise (s) {
 .tap__static-map { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 0.2s; }
 .tap__static-map--loaded { opacity: 1; }
 .tap__static-pin { position: absolute; left: 50%; bottom: 50%; width: 30px; height: 40px; transform: translateX(-50%); pointer-events: none; }
+.tap__static-label {
+  position: absolute; left: calc(50% + 18px); bottom: calc(50% + 14px); max-width: calc(50% - 24px);
+  font-size: 14px; font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none;
+  text-shadow: -2px 0 var(--tap-halo, #fff), 2px 0 var(--tap-halo, #fff), 0 -2px var(--tap-halo, #fff), 0 2px var(--tap-halo, #fff),
+    -1px -1px var(--tap-halo, #fff), 1px 1px var(--tap-halo, #fff), -1px 1px var(--tap-halo, #fff), 1px -1px var(--tap-halo, #fff);
+}
 .tap__results { transition: opacity 0.15s; }
 .tap__results--busy { opacity: 0.5; pointer-events: none; }
 .tap__map :deep(.q-card) { margin-bottom: 0; }
