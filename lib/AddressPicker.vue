@@ -125,6 +125,9 @@
                   :latitude="manualPin.latitude"
                   :longitude="manualPin.longitude"
                   :showMarker="true"
+                  :shape="config.markerShape"
+                  :color="config.markerColor"
+                  :outline-color="config.markerOutlineColor"
                   label="Property"
                   @latitude="v => update({ [keys.latitude]: v })"
                   @longitude="v => update({ [keys.longitude]: v })"
@@ -212,10 +215,10 @@
             <path
               d="M15 1.5C7.5 1.5 1.5 7.4 1.5 14.8c0 9.9 13.5 23.7 13.5 23.7s13.5-13.8 13.5-23.7C28.5 7.4 22.5 1.5 15 1.5z"
               :fill="config.selectedMarkerColor"
-              stroke="#ffffff"
+              :stroke="config.markerOutlineColor"
               stroke-width="2.5"
             />
-            <circle cx="15" cy="15" r="5.5" fill="#ffffff" />
+            <circle cx="15" cy="15" r="5.5" :fill="config.markerOutlineColor" />
           </svg>
         </div>
         <dl class="tap__summary">
@@ -455,9 +458,13 @@
               :locked="true"
               :shape="config.markerShape"
               :color="config.markerColor"
-              :selected="r.uprn === model[keys.uprn]"
+              :selected="r.uprn === highlightedUprn"
               :selected-color="config.selectedMarkerColor"
               :selected-label="config.showSelectedMarkerLabel === false ? '' : (r.line || r.label)"
+              :outline-color="config.markerOutlineColor"
+              :popup-action-color="config.popupActionColor"
+              :popup-action-text-color="config.popupActionTextColor"
+              :popup-secondary-text-color="config.popupSecondaryTextColor"
               v-bind="markerProps(r)"
             />
             <q-map-circle
@@ -467,7 +474,8 @@
               :longitude="nearMePosition.lng"
               :showMarker="true"
               :locked="true"
-              color="#d4351c"
+              :color="config.currentLocationMarkerColor"
+              :outline-color="config.markerOutlineColor"
               label="You are here"
             />
           </q-map>
@@ -564,6 +572,8 @@ export default {
   emits: ['update'],
   data () {
     return {
+      // Marker whose popup is open: it shows as the selected pin while the user looks at it
+      focusedUprn: null,
       query: '',
       lastQuery: '',
       searching: false,
@@ -589,6 +599,10 @@ export default {
     }
   },
   computed: {
+    // The marker drawn as the selected pin: the one being looked at, otherwise the chosen address
+    highlightedUprn () {
+      return this.focusedUprn || this.model[this.keys.uprn]
+    },
     keys () {
       return this.config.keys
     },
@@ -688,6 +702,12 @@ export default {
     }
   },
   watch: {
+    page () {
+      this.focusedUprn = null
+    },
+    lastQuery () {
+      this.focusedUprn = null
+    },
     // Drafts and prefilled cards may have an address without details yet
     'selected.uprn': {
       handler () {
@@ -719,7 +739,11 @@ export default {
       return {
         label: [result.line || result.label, result.locality],
         popupActionLabel: this.config.markerActionLabel || 'Choose this address',
-        onPopupAction: () => this.choose(result)
+        onPopupAction: () => this.choose(result),
+        // Clicking a marker makes it the red pin and the previous one goes back to blue;
+        // closing its popup without choosing goes back to the chosen address
+        onClick: () => { this.focusedUprn = result.uprn },
+        onPopupClose: () => { if (this.focusedUprn === result.uprn) this.focusedUprn = null }
       }
     },
     update (patch) {
