@@ -165,11 +165,15 @@
       </div>
     </template>
 
-    <!-- Address chosen -->
+    <!-- Address chosen. The title stays above it, as the field's label -->
     <div
       v-else-if="isSelected"
       class="tap__panel"
     >
+      <div
+        v-if="config.title"
+        class="tap__label tap__label--large tap__selected-title"
+      >{{ config.title }}</div>
       <div class="tap__selected-head">
         <div class="tap__selected-text">
           <div class="tap__selected-line">{{ selected.line || selected.label }}</div>
@@ -1211,6 +1215,7 @@ function normalise (s) {
 .tap__tag--ok { background: var(--tap-ok-soft); color: var(--tap-ok); }
 
 .tap__selected-head { display: flex; align-items: flex-start; gap: 12px; }
+.tap__selected-title { margin-bottom: 12px; }
 .tap__selected-text { min-width: 0; }
 .tap__selected-line { font-weight: 700; font-size: 19px; margin-bottom: 2px; }
 .tap__selected-body { display: flex; flex-wrap: wrap; gap: 16px; }
