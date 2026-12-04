@@ -437,6 +437,8 @@
               :longitude="r.longitude"
               :showMarker="true"
               :locked="true"
+              :selected="r.uprn === model[keys.uprn]"
+              :selected-label="r.line || r.label"
               v-bind="markerProps(r)"
             />
             <q-map-circle
