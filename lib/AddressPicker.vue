@@ -458,25 +458,29 @@
             :key="`results-${page}-${lastQuery}`"
             :locked="true"
             :draggable="true"
+            :focus-on="mapFocus"
           >
+            <!-- One pin per spot: addresses at the same point (e.g. units in one building) share a pin with a count -->
             <q-map-circle
-              v-for="r in resultsWithPoints"
-              :key="r.uprn"
+              v-for="g in resultGroups"
+              :key="g.key"
               format="LatLon"
-              :latitude="r.latitude"
-              :longitude="r.longitude"
+              :latitude="g.latitude"
+              :longitude="g.longitude"
               :showMarker="true"
               :locked="true"
               :shape="config.markerShape"
               :color="config.markerColor"
-              :selected="r.uprn === highlightedUprn"
+              :selected="groupSelected(g)"
               :selected-color="config.selectedMarkerColor"
-              :selected-label="config.showSelectedMarkerLabel === false ? '' : (r.line || r.label)"
+              :selected-label="config.showSelectedMarkerLabel === false ? '' : groupLabel(g)"
               :outline-color="config.markerOutlineColor"
               :popup-action-color="config.popupActionColor"
               :popup-action-text-color="config.popupActionTextColor"
               :popup-secondary-text-color="config.popupSecondaryTextColor"
-              v-bind="markerProps(r)"
+              :marker-label="g.items.length > 1 ? `${g.items.length} addresses` : ''"
+              :hover-label="g.items.length > 1 ? `${g.items.length} addresses here` : (g.items[0].line || g.items[0].label)"
+              @click="openPanel(g)"
             />
             <q-map-circle
               v-if="nearMe && nearMePosition"
@@ -490,6 +494,68 @@
               label="You are here"
             />
           </q-map>
+          <!-- Details of the marker the user clicked, in a panel over the left of the map (like Google Maps) -->
+          <div
+            v-if="panel"
+            class="tap__map-panel"
+            role="region"
+            :aria-label="panelTitle"
+            :style="panelHeight ? { maxHeight: `${panelHeight}px` } : null"
+          >
+            <div class="tap__map-panel-head">
+              <div class="tap__map-panel-title">{{ panelTitle }}</div>
+              <button
+                type="button"
+                class="tap__map-panel-close"
+                aria-label="Close"
+                @click="closePanel"
+              >
+                <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+              </button>
+            </div>
+            <ul
+              ref="panelList"
+              class="tap__map-panel-list"
+              @scroll="checkPanelScroll"
+            >
+              <li
+                v-for="r in panel.items"
+                :key="r.uprn"
+                class="tap__map-panel-item"
+                :class="{ 'tap__map-panel-item--chosen': r.uprn === model[keys.uprn] }"
+              >
+                <div class="tap__map-panel-line">{{ r.line || r.label }}</div>
+                <div
+                  v-if="r.locality"
+                  class="tap__muted tap__small"
+                >{{ r.locality }}</div>
+                <div class="tap__muted tap__small">
+                  UPRN <span class="tap__mono">{{ r.uprn }}</span>
+                  <span
+                    v-if="r.dataSourceLabel"
+                    class="tap__tag q-ml-xs"
+                    :class="r.temporary ? 'tap__tag--info' : 'tap__tag--grey'"
+                  >{{ r.dataSourceLabel }}</span>
+                </div>
+                <button
+                  type="button"
+                  class="tap__map-panel-choose"
+                  :style="{ background: config.popupActionColor, color: config.popupActionTextColor }"
+                  :aria-label="`${config.markerActionLabel || 'Choose this address'}: ${r.label}`"
+                  @click="choosePanelItem(r)"
+                >{{ r.uprn === model[keys.uprn] ? 'Chosen' : (config.markerActionLabel || 'Choose this address') }}</button>
+              </li>
+            </ul>
+            <!-- Says there is more below until the list is scrolled to the end -->
+            <div
+              v-if="panelMore"
+              class="tap__map-panel-more"
+              aria-hidden="true"
+            >
+              <svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+              Scroll for more
+            </div>
+          </div>
         </div>
 
         <fieldset class="tap__fieldset q-mt-sm">
@@ -585,6 +651,12 @@ export default {
     return {
       // Marker whose popup is open: it shows as the selected pin while the user looks at it
       focusedUprn: null,
+      // Marker clicked on the results map: { key, items }, shown in the panel over the map
+      panel: null,
+      panelHeight: null,
+      panelMore: false,
+      // Moves the results map so the clicked marker isn't hidden behind the panel
+      mapFocus: null,
       query: '',
       lastQuery: '',
       searching: false,
@@ -674,6 +746,21 @@ export default {
     tooMany () {
       return this.hasSearched && !this.nearMe && this.totalHits > this.config.tooManyResults
     },
+    panelTitle () {
+      if (!this.panel) return ''
+      const n = this.panel.items.length
+      return n > 1 ? `${n} addresses here` : (this.panel.items[0].line || this.panel.items[0].label)
+    },
+    // Results on this page grouped by spot, so stacked addresses show as one pin with a count
+    resultGroups () {
+      const groups = new Map()
+      for (const r of this.resultsWithPoints) {
+        const key = `${Number(r.latitude).toFixed(6)},${Number(r.longitude).toFixed(6)}`
+        if (!groups.has(key)) groups.set(key, { key, latitude: r.latitude, longitude: r.longitude, items: [] })
+        groups.get(key).items.push(r)
+      }
+      return [...groups.values()]
+    },
     resultsWithPoints () {
       return this.results.filter(r => isNumber(r.latitude) && isNumber(r.longitude))
     },
@@ -721,9 +808,11 @@ export default {
   watch: {
     page () {
       this.focusedUprn = null
+      this.panel = null
     },
     lastQuery () {
       this.focusedUprn = null
+      this.panel = null
     },
     // Drafts and prefilled cards may have an address without details yet
     'selected.uprn': {
@@ -735,8 +824,12 @@ export default {
       immediate: true
     }
   },
+  mounted () {
+    window.addEventListener('resize', this.onResize)
+  },
   beforeUnmount () {
     clearTimeout(this.typingTimer)
+    window.removeEventListener('resize', this.onResize)
   },
   methods: {
     inputId (id) {
@@ -749,6 +842,67 @@ export default {
     },
     // markerClick 'select': clicking the marker chooses the address.
     // 'confirm' (default): it shows the address with a button to choose it.
+    // The chosen address in a group, if any
+    groupHighlighted (group) {
+      return group.items.find(r => r.uprn === this.highlightedUprn) || null
+    },
+    // A group is drawn as the red pin when it holds the chosen address or its panel is open
+    groupSelected (group) {
+      return (this.panel && this.panel.key === group.key) || this.groupHighlighted(group) !== null
+    },
+    groupLabel (group) {
+      const r = this.groupHighlighted(group)
+      const more = group.items.length - 1
+      if (!r) return group.items.length > 1 ? `${group.items.length} addresses` : (group.items[0].line || group.items[0].label)
+      const name = r.line || r.label
+      return more > 0 ? `${name} and ${more} more` : name
+    },
+    // Clicking a marker: 'select' chooses a single address straight away; otherwise its details open in the panel
+    openPanel (group) {
+      if (this.config.markerClick === 'select' && group.items.length === 1) return this.choose(group.items[0])
+      this.panel = { key: group.key, items: group.items }
+      this.focusedUprn = group.items.length === 1 ? group.items[0].uprn : null
+      this.$nextTick(() => {
+        this.sizePanel()
+        if (this.$refs.panelList) this.$refs.panelList.scrollTop = 0
+        this.checkPanelScroll()
+        this.focusMarker(group)
+      })
+    },
+    // Centre the marker in the part of the map the panel doesn't cover: to its right, or below it on a phone
+    focusMarker (group) {
+      const panel = this.$el && this.$el.querySelector('.tap__map-panel')
+      const gap = 12
+      const base = { longitude: Number(group.longitude), latitude: Number(group.latitude), at: Date.now() }
+      if (!panel) return
+      this.mapFocus = this.isPhone
+        ? { ...base, paddingTop: Math.min(panel.offsetHeight + gap * 2, Math.max(0, (this.panelHeight || 0) - 60)) }
+        : { ...base, paddingLeft: panel.offsetWidth + gap * 2 }
+    },
+    // Keep the panel inside the map itself (not over the Streets / Satellite buttons under it)
+    sizePanel () {
+      const map = this.$el && this.$el.querySelector('.tap__map .mapboxgl-map')
+      this.panelHeight = map ? Math.max(160, map.clientHeight - 24) : null
+    },
+    onResize () {
+      if (!this.panel) return
+      this.sizePanel()
+      this.checkPanelScroll()
+    },
+    checkPanelScroll () {
+      const list = this.$refs.panelList
+      this.panelMore = !!list && list.scrollTop + list.clientHeight < list.scrollHeight - 4
+    },
+    closePanel () {
+      this.panel = null
+      this.focusedUprn = null
+      this.mapFocus = { at: Date.now() }
+    },
+    choosePanelItem (result) {
+      this.panel = null
+      this.focusedUprn = null
+      this.choose(result)
+    },
     markerProps (result) {
       if (this.config.markerClick === 'select') {
         return { onClick: () => this.choose(result) }
@@ -1245,7 +1399,27 @@ function normalise (s) {
 .tap__summary dd { margin: 0; }
 .tap__dd-sub { display: block; color: var(--tap-ink-3); font-size: 13px; }
 
-.tap__map { border-radius: 10px; overflow: hidden; }
+.tap__map { position: relative; border-radius: 10px; overflow: hidden; }
+.tap__map-panel {
+  position: absolute; z-index: 2; left: 12px; top: 12px; width: min(320px, calc(100% - 24px)); max-height: calc(100% - 72px);
+  display: flex; flex-direction: column; background: var(--tap-panel); border-radius: 8px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25); overflow: hidden;
+}
+.tap__map-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 12px 12px 16px; border-bottom: 1px solid var(--tap-line); }
+.tap__map-panel-title { font-weight: 700; font-size: 17px; }
+.tap__map-panel-close { flex: 0 0 auto; width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--tap-ink); cursor: pointer; }
+.tap__map-panel-close:hover { background: var(--tap-neutral-soft); }
+.tap__map-panel-close:focus-visible, .tap__map-panel-choose:focus-visible { outline: 3px solid var(--tap-focus); outline-offset: 0; }
+.tap__map-panel-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; }
+.tap__map-panel-item { padding: 10px 16px; border-top: 1px solid var(--tap-line); display: flex; flex-direction: column; gap: 2px; }
+.tap__map-panel-item:first-child { border-top: 0; }
+.tap__map-panel-item--chosen { background: var(--tap-accent-soft); }
+.tap__map-panel-line { font-weight: 700; }
+.tap__map-panel-choose { margin-top: 6px; min-height: 36px; border: 0; border-radius: 4px; font: inherit; font-weight: 600; cursor: pointer; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.3); }
+.tap__map-panel-more {
+  display: flex; align-items: center; justify-content: center; gap: 6px; padding: 6px; font-size: 13px; font-weight: 600; color: var(--tap-ink-2, #505a5f);
+  border-top: 1px solid var(--tap-line); background: var(--tap-panel); box-shadow: 0 -8px 12px -6px rgba(0, 0, 0, 0.15);
+}
+.tap--phone .tap__map-panel { left: 0; right: 0; width: auto; border-radius: 8px; }
 /* Keeps the map's space while the image loads (600 x 340) */
 .tap__static-frame {
   position: relative;
