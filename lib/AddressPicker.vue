@@ -362,6 +362,18 @@
         </div>
       </div>
 
+      <!-- After "Change": go back to the chosen address without picking another -->
+      <div
+        v-if="changing && selected"
+        class="q-mt-sm"
+      >
+        <a
+          href="#"
+          class="tap__link"
+          @click.prevent="keepAddress"
+        >{{ t('keepAddress') }}<span class="sr-only">: {{ selected.label }}</span></a>
+      </div>
+
       <div
         v-if="!isPhone && (config.allowGeoLocation || (config.allowManualEntry && !hasSearched))"
         class="tap__row q-mt-md"
@@ -576,7 +588,7 @@
                 :name="inputId(config.id) + '-choice'"
                 :value="r.uprn"
                 :checked="r.uprn === model[keys.uprn]"
-                @change="choose(r)"
+                @click="choose(r)"
               >
               <span class="tap__option-text">
                 <span class="tap__option-line">{{ r.line || r.label }}</span>
@@ -1103,6 +1115,8 @@ export default {
     },
     async choose (result) {
       this.changing = false
+      // Picking the address that's already chosen just goes back to it
+      if (this.selected && String(this.selected.uprn) === String(result.uprn)) return
       this.update({
         [this.keys.uprn]: result.uprn,
         [this.keys.addressLabel]: result.label,
@@ -1200,6 +1214,10 @@ export default {
         }
       })
     },
+    // Back to the chosen address without picking another
+    keepAddress () {
+      this.changing = false
+    },
     enterManually () {
       this.changing = false
       this.update({
@@ -1234,6 +1252,7 @@ const DEFAULT_TEXT = {
   removePin: 'Remove pin',
   locationUnavailable: 'Your location is not available. Check location is allowed in your browser settings.',
   change: 'Change',
+  keepAddress: 'Keep the current address',
   changeHidden: 'address',
   loadingMap: 'Loading map…',
   mapAlt: 'Map showing {address}',
