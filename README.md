@@ -52,10 +52,30 @@ Then use `Input.Address` in a card template. `@wmfs/cardscript-to-quasar` render
 ### Element settings
 
 All optional, see the `Input.Address` definition in `@wmfs/cardscript-schema`:
-`idPrefix`, `title`, `subtitle`, `placeholder`, `searchEndpoint` (default `wmfs_addressPickerSearch_1_0`),
-`detailsEndpoint` (default `wmfs_addressPickerDetails_1_0`, `false` to turn off),
+`idPrefix`, `title`, `subtitle`, `placeholder`, `searchEndpoint`, `detailsEndpoint` (`false` to turn off),
 `searchFields`, `resultsPerPage`, `tooManyResults`, `searchAsYouType`, `allowGeoLocation`, `showMap`, `markerClick` (`confirm` or `select`), `markerActionLabel`, `markerShape` (`pin` or `dot`), `markerColor`, `selectedMarkerColor`, `showSelectedMarkerLabel`, `markerOutlineColor`, `currentLocationMarkerColor`, `popupActionColor`, `popupActionTextColor`, `popupSecondaryTextColor`,
-`allowManualEntry`, `manualEntryTitle`, `manualEntryNotice`, `manualEntryFields`, `onSelectionEndpoint`, `validation`.
+`allowManualEntry`, `manualEntryTitle`, `manualEntryNotice`, `manualEntryFields`, `onSelectionEndpoint`, `validation`,
+`text` (wording, below), `map` (props for the maps: see `@wmfs/quasar-map-mapbox`), `defaultCentre` (`{ latitude, longitude }`,
+where the manual pin starts), `staticMapStyle` (Mapbox `owner/style`), `staticMapZoom`.
+
+The component has no endpoint names, area or wording of its own beyond these English defaults: the cardscript config
+(`cardscript-to-quasar`) supplies Tymly's defaults.
+
+### Wording (`text`)
+
+Any key below can be replaced; `{name}` parts are filled in:
+`backToSearch`, `optional`, `error`, `location`, `addPinHint`, `addPin`, `useMyLocation`, `stopUsingMyLocation`, `dragPinHint`,
+`pinLabel`, `pinAt` ({lat}, {lng}), `movePinToMyLocation`, `removePin`, `locationUnavailable`, `change`, `changeHidden`,
+`loadingMap`, `mapAlt` ({address}), `uprn`, `maskingNumber`, `dataSource`, `classification`, `status`, `hierarchy`,
+`partOf` ({parent}), `aParentProperty`, `propertiesUnder` ({count}, {properties}), `parentOf` ({count}, {properties}),
+`property`, `properties`, `details`, `loadingDetails`, `detailsUnavailable`, `tryAgain`, `orSearch`, `search`, `cantFind`,
+`searchUnavailable`, `searchUnavailableHint`, `searchUnavailableHintManual`, `tooMany` ({count}, {query}), `tooManyHint`,
+`noMatches` ({query}), `noMatchesHint`, `searching`, `address`, `addresses`, `countAddresses` ({count}, {addresses}),
+`resultsNearYou` ({results}), `resultsIn` ({results}, {postcode}), `resultsFound` ({results}),
+`showingRange` ({first}, {last}, {total}), `hideMap`, `showOnMap`, `mapShowsPage` ({count}, {addresses}),
+`selectMarkerChoose`, `selectMarkerSee`, `groupLabel` ({count}), `groupHere` ({count}), `andMore` ({name}, {count}),
+`youAreHere`, `close`, `chooseThisAddress`, `chosen`, `scrollForMore`, `chooseTheAddress`, `temporary`, `checkThisField`,
+`enterField` ({field}), `checkField` ({field}), `postcodeInvalid`.
 
 ### Data written (prefixed with `idPrefix_` when set)
 

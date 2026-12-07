@@ -26,7 +26,7 @@
         href="#"
         class="tap__link tap__back"
         @click.prevent="backToSearch"
-      >‹ Back to address search</a>
+      >{{ t('backToSearch') }}</a>
       <div class="tap__heading q-mt-md">{{ config.manualEntryTitle }}</div>
 
       <div
@@ -52,7 +52,7 @@
             <span
               v-if="!field.required"
               class="tap__optional"
-            >(optional)</span>
+            >{{ t('optional') }}</span>
           </label>
           <p
             v-if="field.hint"
@@ -64,7 +64,7 @@
             :id="inputId(field.id) + '-error'"
             class="tap__error-message"
           >
-            <span class="sr-only">Error: </span>{{ fieldError(field.id) }}
+            <span class="sr-only">{{ t('error') }} </span>{{ fieldError(field.id) }}
           </p>
           <input
             :id="inputId(field.id)"
@@ -83,18 +83,18 @@
           class="tap__field"
         >
           <div class="tap__label">
-            Location <span class="tap__optional">(optional)</span>
+            {{ t('location') }} <span class="tap__optional">{{ t('optional') }}</span>
           </div>
 
           <!-- No pin yet: nothing is saved until the user chooses to add one -->
           <template v-if="!hasManualPin">
-            <p class="tap__hint">Add a pin to show where the property is.</p>
+            <p class="tap__hint">{{ t('addPinHint') }}</p>
             <div class="tap__row">
               <q-btn
                 class="tap__quiet-btn"
                 no-caps
                 unelevated
-                label="Add a pin on the map"
+                :label="t('addPin')"
                 @click="addPin"
               />
               <q-btn
@@ -103,7 +103,7 @@
                 no-caps
                 unelevated
                 :loading="locating"
-                label="Use my current location"
+                :label="t('useMyLocation')"
                 @click="pinMyLocation"
               />
             </div>
@@ -111,9 +111,11 @@
 
           <!-- Pin added: drag it, move it to your location, or remove it -->
           <template v-else>
-            <p class="tap__hint">Drag the pin to the property.</p>
+            <p class="tap__hint">{{ t('dragPinHint') }}</p>
             <div class="tap__map">
               <q-map
+                v-bind="config.map || {}"
+                :access-token="mapboxAccessToken"
                 :key="`manual-${manualMapKey}`"
                 :locked="false"
                 :draggable="true"
@@ -128,7 +130,7 @@
                   :shape="config.markerShape"
                   :color="config.markerColor"
                   :outline-color="config.markerOutlineColor"
-                  label="Property"
+                  :label="t('pinLabel')"
                   @latitude="v => update({ [keys.latitude]: v })"
                   @longitude="v => update({ [keys.longitude]: v })"
                 />
@@ -138,21 +140,21 @@
               <span
                 class="tap__muted"
                 role="status"
-              >Pin at {{ formatCoord(model[keys.latitude]) }}, {{ formatCoord(model[keys.longitude]) }}</span>
+              >{{ t('pinAt', { lat: formatCoord(model[keys.latitude]), lng: formatCoord(model[keys.longitude]) }) }}</span>
               <q-btn
                 v-if="config.allowGeoLocation"
                 class="tap__quiet-btn"
                 no-caps
                 unelevated
                 :loading="locating"
-                label="Move pin to my location"
+                :label="t('movePinToMyLocation')"
                 @click="pinMyLocation"
               />
               <a
                 href="#"
                 class="tap__link"
                 @click.prevent="removePin"
-              >Remove pin</a>
+              >{{ t('removePin') }}</a>
             </div>
           </template>
 
@@ -186,7 +188,7 @@
           href="#"
           class="tap__link tap__change"
           @click.prevent="changeAddress"
-        >Change<span class="sr-only"> address</span></a>
+        >{{ t('change') }}<span class="sr-only"> {{ t('changeHidden') }}</span></a>
       </div>
 
       <div class="tap__selected-body q-mt-md">
@@ -198,11 +200,11 @@
             v-if="!staticMapLoaded"
             class="tap__static-loading"
             aria-hidden="true"
-          >Loading map…</span>
+          >{{ t('loadingMap') }}</span>
           <img
             :key="staticMapUrl"
             :src="staticMapUrl"
-            :alt="`Map showing ${selected.line || selected.label}`"
+            :alt="t('mapAlt', { address: selected.line || selected.label })"
             class="tap__static-map"
             :class="{ 'tap__static-map--loaded': staticMapLoaded }"
             @load="staticMapLoaded = true"
@@ -234,15 +236,15 @@
         </div>
         <dl class="tap__summary">
           <div>
-            <dt>UPRN</dt>
+            <dt>{{ t('uprn') }}</dt>
             <dd class="tap__mono">{{ details && details.maskingNumber ? selected.uprn : (selected.reference || selected.uprn) }}</dd>
           </div>
           <div v-if="details && details.maskingNumber">
-            <dt>Masking number</dt>
+            <dt>{{ t('maskingNumber') }}</dt>
             <dd class="tap__mono">{{ details.maskingNumber }}</dd>
           </div>
           <div v-if="selected.dataSourceLabel">
-            <dt>Data source</dt>
+            <dt>{{ t('dataSource') }}</dt>
             <dd>
               <span
                 class="tap__tag"
@@ -251,7 +253,7 @@
             </dd>
           </div>
           <div v-if="details && details.classification">
-            <dt>Classification</dt>
+            <dt>{{ t('classification') }}</dt>
             <dd>
               {{ details.classification.title }} <span class="tap__mono tap__muted">({{ details.classification.code }})</span>
               <span
@@ -261,39 +263,39 @@
             </dd>
           </div>
           <div v-if="status">
-            <dt>Status</dt>
+            <dt>{{ t('status') }}</dt>
             <dd><span class="tap__tag tap__tag--ok">{{ status }}</span></dd>
           </div>
           <div v-if="hierarchy && hierarchy.parentUprn">
-            <dt>Hierarchy</dt>
+            <dt>{{ t('hierarchy') }}</dt>
             <dd>
-              Part of {{ hierarchy.parentAddressLabel || 'a parent property' }}
-              <span class="tap__dd-sub"><span class="tap__mono">UPRN {{ hierarchy.parentUprn }}</span> · {{ hierarchy.siblingCount }} {{ hierarchy.siblingCount === 1 ? 'property' : 'properties' }} under it</span>
+              {{ t('partOf', { parent: hierarchy.parentAddressLabel || t('aParentProperty') }) }}
+              <span class="tap__dd-sub"><span class="tap__mono">{{ t('uprn') }} {{ hierarchy.parentUprn }}</span> · {{ t('propertiesUnder', { count: hierarchy.siblingCount, properties: hierarchy.siblingCount === 1 ? t('property') : t('properties') }) }}</span>
             </dd>
           </div>
           <div v-else-if="hierarchy && hierarchy.childrenCount > 0">
-            <dt>Hierarchy</dt>
-            <dd>Parent of {{ hierarchy.childrenCount }} {{ hierarchy.childrenCount === 1 ? 'property' : 'properties' }}</dd>
+            <dt>{{ t('hierarchy') }}</dt>
+            <dd>{{ t('parentOf', { count: hierarchy.childrenCount, properties: hierarchy.childrenCount === 1 ? t('property') : t('properties') }) }}</dd>
           </div>
           <div v-if="loadingDetails">
-            <dt class="sr-only">Details</dt>
+            <dt class="sr-only">{{ t('details') }}</dt>
             <dd
               class="tap__muted tap__small"
               role="status"
-            >Loading property details…</dd>
+            >{{ t('loadingDetails') }}</dd>
           </div>
           <div v-else-if="!details && detailsUnavailable === selected.uprn">
-            <dt class="sr-only">Details</dt>
+            <dt class="sr-only">{{ t('details') }}</dt>
             <dd
               class="tap__muted tap__small"
               role="status"
             >
-              Property details aren't available right now.
+              {{ t('detailsUnavailable') }}
               <a
                 href="#"
                 class="tap__link"
                 @click.prevent="loadDetails(selected, { retry: true })"
-              >Try again</a>
+              >{{ t('tryAgain') }}</a>
             </dd>
           </div>
         </dl>
@@ -311,7 +313,7 @@
         no-caps
         unelevated
         :loading="locating"
-        :label="nearMe ? 'Stop using my location' : 'Use my current location'"
+        :label="nearMe ? t('stopUsingMyLocation') : t('useMyLocation')"
         :aria-pressed="nearMe ? 'true' : 'false'"
         @click="toggleNearMe"
       />
@@ -323,7 +325,7 @@
         <label
           :for="inputId(config.id)"
           class="tap__label tap__label--large"
-        >{{ isPhone && config.allowGeoLocation ? 'Or search for the address' : config.title }}</label>
+        >{{ isPhone && config.allowGeoLocation ? t('orSearch') : config.title }}</label>
         <p
           v-if="config.subtitle"
           :id="inputId(config.id) + '-hint'"
@@ -334,7 +336,7 @@
           :id="inputId(config.id) + '-error'"
           class="tap__error-message"
         >
-          <span class="sr-only">Error: </span>{{ errorMessage }}
+          <span class="sr-only">{{ t('error') }} </span>{{ errorMessage }}
         </p>
         <div class="tap__search">
           <input
@@ -354,7 +356,7 @@
             no-caps
             unelevated
             :loading="searching"
-            label="Search"
+            :label="t('search')"
             @click="search(1)"
           />
         </div>
@@ -370,7 +372,7 @@
           no-caps
           unelevated
           :loading="locating"
-          :label="nearMe ? 'Stop using my location' : 'Use my current location'"
+          :label="nearMe ? t('stopUsingMyLocation') : t('useMyLocation')"
           :aria-pressed="nearMe ? 'true' : 'false'"
           @click="toggleNearMe"
         />
@@ -379,7 +381,7 @@
           href="#"
           class="tap__link"
           @click.prevent="enterManually"
-        >I can't find the address</a>
+        >{{ t('cantFind') }}</a>
       </div>
 
       <p
@@ -394,13 +396,13 @@
         class="tap__banner tap__banner--change q-mt-md"
         role="status"
       >
-        <b>Search is unavailable</b>
-        <div>Try again in a moment<template v-if="config.allowManualEntry">, or enter the address by hand</template>.</div>
+        <b>{{ t('searchUnavailable') }}</b>
+        <div>{{ config.allowManualEntry ? t('searchUnavailableHintManual') : t('searchUnavailableHint') }}</div>
         <q-btn
           class="tap__quiet-btn q-mt-sm"
           no-caps
           unelevated
-          label="Try again"
+          :label="t('tryAgain')"
           @click="goToPage(page)"
         />
       </div>
@@ -411,8 +413,8 @@
         class="tap__banner tap__banner--change q-mt-md"
         role="status"
       >
-        <b>More than {{ config.tooManyResults }} addresses match "{{ lastQuery }}"</b>
-        <div>Add more of the address, for example a full postcode, a street name or a building number.</div>
+        <b>{{ t('tooMany', { count: config.tooManyResults, query: lastQuery }) }}</b>
+        <div>{{ t('tooManyHint') }}</div>
       </div>
 
       <!-- No matches -->
@@ -421,8 +423,8 @@
         class="tap__banner tap__banner--change q-mt-md"
         role="status"
       >
-        <b>No addresses match "{{ lastQuery }}"</b>
-        <div>Check the spelling, or try a postcode, street name or UPRN.</div>
+        <b>{{ t('noMatches', { query: lastQuery }) }}</b>
+        <div>{{ t('noMatchesHint') }}</div>
       </div>
 
       <!-- Results -->
@@ -436,14 +438,14 @@
           <p
             class="tap__count"
             role="status"
-          >{{ searching ? 'Searching…' : resultsSummary }}</p>
+          >{{ searching ? t('searching') : resultsSummary }}</p>
           <a
             v-if="config.showMap && resultsWithPoints.length > 0"
             href="#"
             class="tap__link tap__small"
             :aria-expanded="showResultsMap ? 'true' : 'false'"
             @click.prevent="showResultsMap = !showResultsMap"
-          >{{ showResultsMap ? 'Hide map' : 'Show on map' }}</a>
+          >{{ showResultsMap ? t('hideMap') : t('showOnMap') }}</a>
         </div>
 
         <p
@@ -455,6 +457,8 @@
           class="tap__map q-mt-sm"
         >
           <q-map
+            v-bind="config.map || {}"
+            :access-token="mapboxAccessToken"
             :key="`results-${page}-${lastQuery}`"
             :locked="true"
             :draggable="true"
@@ -478,8 +482,8 @@
               :popup-action-color="config.popupActionColor"
               :popup-action-text-color="config.popupActionTextColor"
               :popup-secondary-text-color="config.popupSecondaryTextColor"
-              :marker-label="g.items.length > 1 ? `${g.items.length} addresses` : ''"
-              :hover-label="g.items.length > 1 ? `${g.items.length} addresses here` : (g.items[0].line || g.items[0].label)"
+              :marker-label="g.items.length > 1 ? t('groupLabel', { count: g.items.length }) : ''"
+              :hover-label="g.items.length > 1 ? t('groupHere', { count: g.items.length }) : (g.items[0].line || g.items[0].label)"
               @click="openPanel(g)"
             />
             <q-map-circle
@@ -491,7 +495,7 @@
               :locked="true"
               :color="config.currentLocationMarkerColor"
               :outline-color="config.markerOutlineColor"
-              label="You are here"
+              :label="t('youAreHere')"
             />
           </q-map>
           <!-- Details of the marker the user clicked, in a panel over the left of the map (like Google Maps) -->
@@ -507,7 +511,7 @@
               <button
                 type="button"
                 class="tap__map-panel-close"
-                aria-label="Close"
+                :aria-label="t('close')"
                 @click="closePanel"
               >
                 <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -530,7 +534,7 @@
                   class="tap__muted tap__small"
                 >{{ r.locality }}</div>
                 <div class="tap__muted tap__small">
-                  UPRN <span class="tap__mono">{{ r.uprn }}</span>
+                  {{ t('uprn') }} <span class="tap__mono">{{ r.uprn }}</span>
                   <span
                     v-if="r.dataSourceLabel"
                     class="tap__tag q-ml-xs"
@@ -541,9 +545,9 @@
                   type="button"
                   class="tap__map-panel-choose"
                   :style="{ background: config.popupActionColor, color: config.popupActionTextColor }"
-                  :aria-label="`${config.markerActionLabel || 'Choose this address'}: ${r.label}`"
+                  :aria-label="`${config.markerActionLabel || t('chooseThisAddress')}: ${r.label}`"
                   @click="choosePanelItem(r)"
-                >{{ r.uprn === model[keys.uprn] ? 'Chosen' : (config.markerActionLabel || 'Choose this address') }}</button>
+                >{{ r.uprn === model[keys.uprn] ? t('chosen') : (config.markerActionLabel || t('chooseThisAddress')) }}</button>
               </li>
             </ul>
             <!-- Says there is more below until the list is scrolled to the end -->
@@ -553,13 +557,13 @@
               aria-hidden="true"
             >
               <svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-              Scroll for more
+              {{ t('scrollForMore') }}
             </div>
           </div>
         </div>
 
         <fieldset class="tap__fieldset q-mt-sm">
-          <legend class="sr-only">Choose the address</legend>
+          <legend class="sr-only">{{ t('chooseTheAddress') }}</legend>
           <div class="tap__list">
             <label
               v-for="r in results"
@@ -577,7 +581,7 @@
               <span class="tap__option-text">
                 <span class="tap__option-line">{{ r.line || r.label }}</span>
                 <span class="tap__option-meta">
-                  <template v-if="r.locality">{{ r.locality }} · </template><span class="tap__mono">UPRN {{ r.uprn }}</span>
+                  <template v-if="r.locality">{{ r.locality }} · </template><span class="tap__mono">{{ t('uprn') }} {{ r.uprn }}</span>
                 </span>
               </span>
               <span
@@ -585,7 +589,7 @@
                 class="tap__tag"
                 :class="r.temporary ? 'tap__tag--info' : 'tap__tag--grey'"
                 :title="r.dataSource"
-              >{{ r.temporary && isPhone ? 'Temporary' : r.dataSourceLabel }}</span>
+              >{{ r.temporary && isPhone ? t('temporary') : r.dataSourceLabel }}</span>
             </label>
           </div>
         </fieldset>
@@ -594,7 +598,7 @@
           v-if="totalPages > 1"
           class="tap__row q-mt-sm"
         >
-          <span class="tap__muted tap__small">Showing {{ firstShown }} to {{ lastShown }} of {{ totalHits }}. Or add a building number to narrow it down.</span>
+          <span class="tap__muted tap__small">{{ t('showingRange', { first: firstShown, last: lastShown, total: totalHits }) }}</span>
           <q-pagination
             :model-value="page"
             class="tap__pagination"
@@ -616,7 +620,7 @@
           href="#"
           class="tap__link"
           @click.prevent="enterManually"
-        >I can't find the address</a>
+        >{{ t('cantFind') }}</a>
       </div>
     </div>
   </div>
@@ -626,8 +630,9 @@
 import QMap from '@wmfs/quasar-map-mapbox'
 import template from 'lodash.template'
 
-// Centre of the West Midlands, used when there is nothing better for the manual entry map.
-const DEFAULT_CENTRE = { latitude: 52.4862, longitude: -1.8904 }
+// Centre of Great Britain: where the manual entry pin starts when the config has no defaultCentre
+// and the user's location isn't known
+const DEFAULT_CENTRE = { latitude: 54.0, longitude: -2.5 }
 const MIN_TYPED_LENGTH = 3
 const TYPING_DELAY_MS = 500
 
@@ -728,16 +733,19 @@ export default {
       if (!token) return null
       const { latitude, longitude } = this.selected
       const at = `${longitude},${latitude}`
-      return `https://api.mapbox.com/styles/v1/mapbox/streets-v11/static/${at},16,0/600x340@2x?access_token=${encodeURIComponent(token)}`
+      // Style (Mapbox "owner/style") and zoom can be set with staticMapStyle and staticMapZoom
+      const style = /^[\w-]+\/[\w-]+$/.test(this.config.staticMapStyle || '') ? this.config.staticMapStyle : 'mapbox/streets-v11'
+      const zoom = Number(this.config.staticMapZoom) > 0 && Number(this.config.staticMapZoom) <= 22 ? Number(this.config.staticMapZoom) : 16
+      return `https://api.mapbox.com/styles/v1/${style}/static/${at},${zoom},0/600x340@2x?access_token=${encodeURIComponent(token)}`
     },
     mapHint () {
       const shown = this.resultsWithPoints.length
       const onPage = this.totalHits > shown
-        ? `The map shows the ${shown} address${shown === 1 ? '' : 'es'} on this page. `
+        ? this.t('mapShowsPage', { count: shown, addresses: shown === 1 ? this.t('address') : this.t('addresses') }) + ' '
         : ''
       const action = this.config.markerClick === 'select'
-        ? 'Select a marker to choose that address.'
-        : 'Select a marker to see the address.'
+        ? this.t('selectMarkerChoose')
+        : this.t('selectMarkerSee')
       return onPage + action
     },
     selectedHasPoint () {
@@ -749,7 +757,7 @@ export default {
     panelTitle () {
       if (!this.panel) return ''
       const n = this.panel.items.length
-      return n > 1 ? `${n} addresses here` : (this.panel.items[0].line || this.panel.items[0].label)
+      return n > 1 ? this.t('groupHere', { count: n }) : (this.panel.items[0].line || this.panel.items[0].label)
     },
     // Results on this page grouped by spot, so stacked addresses show as one pin with a count
     resultGroups () {
@@ -772,11 +780,11 @@ export default {
     },
     resultsSummary () {
       const n = this.totalHits
-      const what = `${n} address${n === 1 ? '' : 'es'}`
-      if (this.nearMe) return `${what} near you`
+      const what = this.t('countAddresses', { count: n, addresses: n === 1 ? this.t('address') : this.t('addresses') })
+      if (this.nearMe) return this.t('resultsNearYou', { results: what })
       const postcode = this.results.length && this.results[0].postcode
-      if (postcode && normalise(this.lastQuery) === normalise(postcode)) return `${what} in ${postcode}`
-      return `${what} found`
+      if (postcode && normalise(this.lastQuery) === normalise(postcode)) return this.t('resultsIn', { results: what, postcode })
+      return this.t('resultsFound', { results: what })
     },
     hasError () {
       const v = this.validation && this.validation[this.config.id]
@@ -802,6 +810,10 @@ export default {
       }
       const geo = this.model.$GEOLOCATION
       if (geo && isNumber(geo.lat) && isNumber(geo.lng)) return { latitude: geo.lat, longitude: geo.lng }
+      const centre = this.config.defaultCentre
+      if (centre && isNumber(Number(centre.latitude)) && isNumber(Number(centre.longitude))) {
+        return { latitude: Number(centre.latitude), longitude: Number(centre.longitude) }
+      }
       return DEFAULT_CENTRE
     }
   },
@@ -832,6 +844,12 @@ export default {
     window.removeEventListener('resize', this.onResize)
   },
   methods: {
+    // Wording: config.text overrides any of DEFAULT_TEXT; {name} placeholders are filled from vars
+    t (key, vars = {}) {
+      const custom = this.config.text && typeof this.config.text[key] === 'string' ? this.config.text[key] : null
+      const text = custom !== null ? custom : (DEFAULT_TEXT[key] || key)
+      return text.replace(/\{(\w+)\}/g, (match, name) => (vars[name] !== undefined && vars[name] !== null ? String(vars[name]) : ''))
+    },
     inputId (id) {
       return `tap-${id}`
     },
@@ -853,9 +871,9 @@ export default {
     groupLabel (group) {
       const r = this.groupHighlighted(group)
       const more = group.items.length - 1
-      if (!r) return group.items.length > 1 ? `${group.items.length} addresses` : (group.items[0].line || group.items[0].label)
+      if (!r) return group.items.length > 1 ? this.t('groupLabel', { count: group.items.length }) : (group.items[0].line || group.items[0].label)
       const name = r.line || r.label
-      return more > 0 ? `${name} and ${more} more` : name
+      return more > 0 ? this.t('andMore', { name, count: more }) : name
     },
     // Clicking a marker: 'select' chooses a single address straight away; otherwise its details open in the panel
     openPanel (group) {
@@ -909,7 +927,7 @@ export default {
       }
       return {
         label: [result.line || result.label, result.locality],
-        popupActionLabel: this.config.markerActionLabel || 'Choose this address',
+        popupActionLabel: this.config.markerActionLabel || this.t('chooseThisAddress'),
         onPopupAction: () => this.choose(result),
         // Clicking a marker makes it the red pin and the previous one goes back to blue;
         // closing its popup without choosing goes back to the chosen address
@@ -938,14 +956,14 @@ export default {
       const field = this.config.manualEntryFields.find(f => f.id === id)
       if (!field) {
         const invalid = this.invalidFields && this.invalidFields[id]
-        return invalid && Array.isArray(invalid.messages) && invalid.messages.length ? invalid.messages.join(' ') : 'Check this field'
+        return invalid && Array.isArray(invalid.messages) && invalid.messages.length ? invalid.messages.join(' ') : this.t('checkThisField')
       }
       const failed = name => v[name] && v[name].$invalid
       if ((failed('required') || failed('requiredIf')) && !this.model[id]) {
-        return field.message || `Enter ${field.title.toLowerCase()}`
+        return field.message || this.t('enterField', { field: field.title.toLowerCase() })
       }
-      if (failed('postcode')) return field.invalidMessage || 'Enter a real postcode, like B23 6BN'
-      return field.message || `Check ${field.title.toLowerCase()}`
+      if (failed('postcode')) return field.invalidMessage || this.t('postcodeInvalid')
+      return field.message || this.t('checkField', { field: field.title.toLowerCase() })
     },
     describedBy (field) {
       return [
@@ -1022,7 +1040,7 @@ export default {
         const position = await getCurrentPosition({ timeout: 10000 })
         return { lat: position.coords.latitude, lng: position.coords.longitude }
       } catch {
-        this.locationError = 'Your location is not available. Check location is allowed in your browser settings.'
+        this.locationError = this.t('locationUnavailable')
         return null
       } finally {
         this.locating = false
@@ -1065,7 +1083,7 @@ export default {
       if (!this.query.trim() && this.lastQuery) this.query = this.lastQuery
       return this.search(page)
     },
-    // Drops the pin where the map would centre (your location if known, otherwise the West Midlands)
+    // Drops the pin where the map would centre (your location if known, otherwise config.defaultCentre)
     // so the user can drag it to the property
     addPin () {
       const { latitude, longitude } = this.manualPin
@@ -1199,7 +1217,82 @@ export default {
 
 const DETAILS_TIMEOUT_MS = 15000
 
-// "b23  6bn" -> "B23 6BN". Anything that isn't postcode-shaped is left in capitals for validation to flag.
+// Every piece of wording the picker shows. Any can be replaced with the config's text setting (Input.Address "text")
+const DEFAULT_TEXT = {
+  backToSearch: '‹ Back to address search',
+  optional: '(optional)',
+  error: 'Error:',
+  location: 'Location',
+  addPinHint: 'Add a pin to show where the property is.',
+  addPin: 'Add a pin on the map',
+  useMyLocation: 'Use my current location',
+  stopUsingMyLocation: 'Stop using my location',
+  dragPinHint: 'Drag the pin to the property.',
+  pinLabel: 'Property',
+  pinAt: 'Pin at {lat}, {lng}',
+  movePinToMyLocation: 'Move pin to my location',
+  removePin: 'Remove pin',
+  locationUnavailable: 'Your location is not available. Check location is allowed in your browser settings.',
+  change: 'Change',
+  changeHidden: 'address',
+  loadingMap: 'Loading map…',
+  mapAlt: 'Map showing {address}',
+  uprn: 'UPRN',
+  maskingNumber: 'Masking number',
+  dataSource: 'Data source',
+  classification: 'Classification',
+  status: 'Status',
+  hierarchy: 'Hierarchy',
+  partOf: 'Part of {parent}',
+  aParentProperty: 'a parent property',
+  propertiesUnder: '{count} {properties} under it',
+  parentOf: 'Parent of {count} {properties}',
+  property: 'property',
+  properties: 'properties',
+  details: 'Details',
+  loadingDetails: 'Loading property details…',
+  detailsUnavailable: 'Property details aren\'t available right now.',
+  tryAgain: 'Try again',
+  orSearch: 'Or search for the address',
+  search: 'Search',
+  cantFind: 'I can\'t find the address',
+  searchUnavailable: 'Search is unavailable',
+  searchUnavailableHint: 'Try again in a moment.',
+  searchUnavailableHintManual: 'Try again in a moment, or enter the address by hand.',
+  tooMany: 'More than {count} addresses match "{query}"',
+  tooManyHint: 'Add more of the address, for example a full postcode, a street name or a building number.',
+  noMatches: 'No addresses match "{query}"',
+  noMatchesHint: 'Check the spelling, or try a postcode, street name or UPRN.',
+  searching: 'Searching…',
+  address: 'address',
+  addresses: 'addresses',
+  countAddresses: '{count} {addresses}',
+  resultsNearYou: '{results} near you',
+  resultsIn: '{results} in {postcode}',
+  resultsFound: '{results} found',
+  showingRange: 'Showing {first} to {last} of {total}. Or add a building number to narrow it down.',
+  hideMap: 'Hide map',
+  showOnMap: 'Show on map',
+  mapShowsPage: 'The map shows the {count} {addresses} on this page.',
+  selectMarkerChoose: 'Select a marker to choose that address.',
+  selectMarkerSee: 'Select a marker to see the address.',
+  groupLabel: '{count} addresses',
+  groupHere: '{count} addresses here',
+  andMore: '{name} and {count} more',
+  youAreHere: 'You are here',
+  close: 'Close',
+  chooseThisAddress: 'Choose this address',
+  chosen: 'Chosen',
+  scrollForMore: 'Scroll for more',
+  chooseTheAddress: 'Choose the address',
+  temporary: 'Temporary',
+  checkThisField: 'Check this field',
+  enterField: 'Enter {field}',
+  checkField: 'Check {field}',
+  postcodeInvalid: 'Enter a real postcode, like SW1A 1AA'
+}
+
+// "sw1a  1aa" -> "SW1A 1AA". Anything that isn't postcode-shaped is left in capitals for validation to flag.
 function formatPostcode (value) {
   if (typeof value !== 'string') return value
   const compact = value.replace(/\s+/g, '').toUpperCase()
