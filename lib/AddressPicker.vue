@@ -73,9 +73,23 @@
             :autocomplete="field.autocomplete || 'off'"
             :aria-invalid="fieldError(field.id) ? 'true' : 'false'"
             :aria-describedby="describedBy(field)"
-            @input="e => update({ [field.id]: e.target.value || null })"
+            @input="e => onFieldInput(field, e.target.value)"
             @blur="onFieldBlur(field)"
           >
+          <!-- "Did you mean …?" from what the gazetteer has near the pin. A hint, never an error -->
+          <p
+            v-if="fieldSuggestion(field)"
+            :id="inputId(field.id) + '-suggest'"
+            class="tap__suggest"
+          >
+            {{ fieldSuggestion(field).text }}
+            <a
+              v-if="fieldSuggestion(field).value"
+              href="#"
+              class="tap__link"
+              @click.prevent="useSuggestion(field, fieldSuggestion(field).value)"
+            >Use this<span class="sr-only"> for {{ field.title.toLowerCase() }}</span></a>
+          </p>
         </div>
 
         <div
@@ -153,6 +167,48 @@
                 class="tap__link"
                 @click.prevent="removePin"
               >Remove pin</a>
+            </div>
+
+            <p
+              class="tap__muted q-mt-sm q-mb-none"
+              role="status"
+              aria-live="polite"
+            >{{ fillNotice }}</p>
+
+            <!-- Existing addresses right next to the pin: choosing one avoids a duplicate temporary record -->
+            <div
+              v-if="nearby.length"
+              class="tap__nearby q-mt-md"
+              role="group"
+              aria-labelledby="tap-nearby-title"
+            >
+              <div
+                id="tap-nearby-title"
+                class="tap__label"
+              >Is it one of these?</div>
+              <p class="tap__hint">These addresses are next to the pin. Choose one instead of entering the address by hand.</p>
+              <ul class="tap__nearby-list">
+                <li
+                  v-for="n in nearby"
+                  :key="n.uprn"
+                  class="tap__nearby-item"
+                >
+                  <div class="tap__nearby-text">
+                    <div class="tap__nearby-line">{{ n.line || n.label }}</div>
+                    <div class="tap__muted tap__small">
+                      <template v-if="n.locality">{{ n.locality }} · </template><span class="tap__mono">UPRN {{ n.uprn }}</span><template v-if="isNumber(n.distance)"> · {{ n.distance }} m from the pin</template>
+                    </div>
+                  </div>
+                  <q-btn
+                    class="tap__quiet-btn tap__nearby-btn"
+                    no-caps
+                    unelevated
+                    label="Use this address"
+                    :aria-label="`Use ${n.label}`"
+                    @click="useNearby(n)"
+                  />
+                </li>
+              </ul>
             </div>
           </template>
 
@@ -600,6 +656,15 @@ export default {
       changing: false,
       locating: false,
       locationError: null,
+      // Pin suggestions (see loadNearby)
+      nearby: [],
+      suggestion: null,
+      postcodeDistance: null,
+      nearbyCount: 0,
+      nearbyTimer: null,
+      editedFields: {},
+      filledFields: {},
+      fillNotice: '',
       manualMapKey: 0,
       typingTimer: null,
       searchCount: 0,
@@ -622,6 +687,17 @@ export default {
     },
     isManual () {
       return this.model[this.keys.cannotFindAddress] === true
+    },
+    // Cards compiled before the setting existed have no nearbyEndpoint: use the default. null / false turns it off
+    nearbyEndpoint () {
+      const value = this.config.nearbyEndpoint
+      return value === undefined ? 'wmfs_addressPickerNearby_1_0' : (value || null)
+    },
+    // Changes whenever the manual entry pin moves (null when there is no pin)
+    pinKey () {
+      return this.isManual && this.hasManualPin && this.nearbyEndpoint
+        ? `${this.model[this.keys.latitude]},${this.model[this.keys.longitude]}`
+        : null
     },
     selected () {
       const uprn = this.model[this.keys.uprn]
@@ -719,6 +795,12 @@ export default {
     }
   },
   watch: {
+    // Look up what's near the pin once it stops moving
+    pinKey (key) {
+      clearTimeout(this.nearbyTimer)
+      if (!key) return this.clearNearby()
+      this.nearbyTimer = setTimeout(() => this.loadNearby(), NEARBY_DELAY_MS)
+    },
     page () {
       this.focusedUprn = null
     },
@@ -771,6 +853,8 @@ export default {
         const value = this.model[field.id]
         const formatted = formatPostcode(value)
         if (formatted !== value) this.update({ [field.id]: formatted })
+        // Check the typed postcode against the pin
+        if (this.pinKey && this.editedFields[field.id]) this.loadNearby()
       }
       this.touch(field.id)
     },
@@ -796,8 +880,133 @@ export default {
     describedBy (field) {
       return [
         field.hint ? this.inputId(field.id) + '-hint' : null,
-        this.fieldError(field.id) ? this.inputId(field.id) + '-error' : null
+        this.fieldError(field.id) ? this.inputId(field.id) + '-error' : null,
+        this.fieldSuggestion(field) ? this.inputId(field.id) + '-suggest' : null
       ].filter(Boolean).join(' ') || null
+    },
+    isNumber (value) {
+      return isNumber(value)
+    },
+    onFieldInput (field, value) {
+      const edited = { ...this.editedFields }
+      const filled = { ...this.filledFields }
+      if (value) {
+        edited[field.id] = true
+      } else {
+        // Cleared: the pin may fill it again
+        delete edited[field.id]
+      }
+      delete filled[field.id]
+      this.editedFields = edited
+      this.filledFields = filled
+      this.update({ [field.id]: value || null })
+    },
+    async loadNearby () {
+      const endpoint = this.nearbyEndpoint
+      if (!endpoint || !this.isManual || !this.hasManualPin) return this.clearNearby()
+
+      const count = ++this.nearbyCount
+      const postcodeField = this.manualField('postcode')
+      try {
+        const res = await this.runExecution({
+          stateMachineName: endpoint,
+          input: {
+            latitude: this.model[this.keys.latitude],
+            longitude: this.model[this.keys.longitude],
+            radius: this.config.nearbyRadius || 40,
+            suggestRadius: this.config.suggestRadius || 250,
+            limit: this.config.nearbyLimit || 3,
+            postcode: postcodeField ? this.model[postcodeField.id] || null : null
+          },
+          sendResponse: 'COMPLETE'
+        })
+        if (count !== this.nearbyCount) return
+        if (res.status !== 'SUCCEEDED') throw new Error(`Nearby ended with status ${res.status}`)
+        const ctx = res.ctx || {}
+        this.nearby = Array.isArray(ctx.nearby) ? ctx.nearby : []
+        this.suggestion = ctx.suggestion || null
+        this.postcodeDistance = isNumber(ctx.postcodeDistance) ? ctx.postcodeDistance : null
+        this.applySuggestion()
+      } catch (err) {
+        // Suggestions are a help, not a requirement: manual entry carries on as normal
+        if (count === this.nearbyCount) this.clearNearby()
+        console.log('Address picker nearby lookup failed', endpoint, err)
+      }
+    },
+    clearNearby () {
+      this.nearbyCount++
+      this.nearby = []
+      this.suggestion = null
+      this.postcodeDistance = null
+      this.fillNotice = ''
+    },
+    manualField (key) {
+      return this.config.manualEntryFields.find(f => f.key === key) || null
+    },
+    // Fills empty fields (and ones filled earlier from the pin) but never ones the user typed
+    applySuggestion () {
+      const suggestion = this.suggestion
+      if (!suggestion) return
+      const patch = {}
+      const filled = { ...this.filledFields }
+      const titles = []
+      for (const field of this.config.manualEntryFields) {
+        const value = suggestion[field.key]
+        if (!value || this.editedFields[field.id]) continue
+        const current = this.model[field.id]
+        const ours = filled[field.id] !== undefined && filled[field.id] === current
+        if (current && !ours) continue
+        if (current !== value) patch[field.id] = value
+        filled[field.id] = value
+        titles.push(field.title.toLowerCase())
+      }
+      this.filledFields = filled
+      if (Object.keys(patch).length) {
+        this.update(patch)
+        this.fillNotice = `We've filled in the ${listOf(titles)} from the map. Check ${titles.length === 1 ? 'it' : 'them'} before carrying on.`
+      }
+    },
+    // "Did you mean …?" for a field the user typed that doesn't match what's near the pin
+    fieldSuggestion (field) {
+      if (this.config.showFieldHints === false || !this.suggestion || !this.editedFields[field.id]) return null
+      const typed = this.model[field.id]
+      if (!typed) return null
+      const suggested = this.suggestion[field.key]
+
+      if (field.postcode) {
+        const differs = suggested && compact(typed) !== compact(suggested)
+        if (this.postcodeDistance === null) {
+          return differs && isPostcode(typed) ? { text: `We don't have ${formatPostcode(typed)} near the pin. Did you mean ${suggested}?`, value: suggested } : null
+        }
+        if (this.postcodeDistance > FAR_POSTCODE_M) {
+          return { text: `This postcode is about ${distanceText(this.postcodeDistance)} from the pin.${differs ? ` Did you mean ${suggested}?` : ''}`, value: differs ? suggested : null }
+        }
+        return null
+      }
+
+      if (!suggested) return null
+      const want = normaliseText(suggested)
+      const got = normaliseText(typed)
+      if (got === want || got.includes(want)) return null
+      // Keep a house number the user typed in front of the street: "12 Hight Street" -> "12 High Street"
+      const numbered = String(typed).match(/^\s*(\d+[a-z]?\s*,?\s+)(.+)$/i)
+      const rest = numbered ? numbered[2] : typed
+      if (!looksLikeTypo(normaliseText(rest), want)) return null
+      const value = numbered ? numbered[1] + suggested : suggested
+      return { text: `Did you mean ${value}?`, value }
+    },
+    useSuggestion (field, value) {
+      const edited = { ...this.editedFields }
+      delete edited[field.id]
+      this.editedFields = edited
+      this.filledFields = { ...this.filledFields, [field.id]: value }
+      this.update({ [field.id]: value })
+      if (field.postcode && this.pinKey) this.loadNearby()
+    },
+    // An existing address next to the pin: choose it instead of entering one by hand
+    useNearby (address) {
+      this.clearNearby()
+      this.choose(address)
     },
     formatCoord (v) {
       return Number(v).toFixed(5)
@@ -921,6 +1130,7 @@ export default {
     },
     removePin () {
       this.locationError = null
+      this.clearNearby()
       this.update({ [this.keys.latitude]: null, [this.keys.longitude]: null })
     },
     async pinMyLocation () {
@@ -1044,6 +1254,68 @@ export default {
 }
 
 const DETAILS_TIMEOUT_MS = 15000
+// Wait for the pin to stop moving before looking up what's near it
+const NEARBY_DELAY_MS = 600
+// A typed postcode further than this from the pin gets a hint
+const FAR_POSTCODE_M = 400
+
+const ABBREVIATIONS = {
+  st: 'street', rd: 'road', ave: 'avenue', av: 'avenue', ln: 'lane', dr: 'drive', cl: 'close', cres: 'crescent',
+  ct: 'court', pl: 'place', sq: 'square', gdns: 'gardens', gr: 'grove', pk: 'park', ter: 'terrace', terr: 'terrace', hwy: 'highway'
+}
+
+// "12 High St." -> "12 high street", for comparing what was typed with what's near the pin
+function normaliseText (value) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9 ]+/g, ' ')
+    .split(/\s+/)
+    .filter(w => w)
+    .map(w => ABBREVIATIONS[w] || w)
+    .join(' ')
+}
+
+// Close enough to be a typo (e.g. "hight street" / "high street"), not a different name
+function looksLikeTypo (a, b) {
+  if (!a || !b || a === b) return false
+  const distance = editDistance(a, b)
+  return distance <= Math.max(2, Math.round(Math.max(a.length, b.length) * 0.34))
+}
+
+function editDistance (a, b) {
+  const row = Array.from({ length: b.length + 1 }, (_, i) => i)
+  for (let i = 1; i <= a.length; i++) {
+    let previous = row[0]
+    row[0] = i
+    for (let j = 1; j <= b.length; j++) {
+      const current = row[j]
+      row[j] = Math.min(row[j] + 1, row[j - 1] + 1, previous + (a[i - 1] === b[j - 1] ? 0 : 1))
+      previous = current
+    }
+  }
+  return row[b.length]
+}
+
+function compact (postcode) {
+  return String(postcode || '').replace(/\s+/g, '').toUpperCase()
+}
+
+function isPostcode (value) {
+  return /^[A-Z]{1,2}[0-9][A-Z0-9]?[0-9][A-Z]{2}$/.test(compact(value))
+}
+
+function distanceText (metres) {
+  const miles = metres / 1609.34
+  if (miles < 0.95) return `${Math.max(0.1, Math.round(miles * 10) / 10)} miles`
+  const rounded = Math.round(miles)
+  return `${rounded} mile${rounded === 1 ? '' : 's'}`
+}
+
+// ["street", "town or city", "postcode"] -> "street, town or city and postcode"
+function listOf (items) {
+  if (items.length <= 1) return items.join('')
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
+}
 
 // "b23  6bn" -> "B23 6BN". Anything that isn't postcode-shaped is left in capitals for validation to flag.
 function formatPostcode (value) {
@@ -1229,6 +1501,17 @@ function normalise (s) {
 
 .tap__selected-head { display: flex; align-items: flex-start; gap: 12px; }
 .tap__selected-title { margin-bottom: 12px; }
+.tap__suggest { margin: 8px 0 0; padding: 8px 12px; border-left: 4px solid var(--tap-link); background: var(--tap-accent-soft); }
+.tap__nearby { padding: 16px; border: 1px solid var(--tap-line); border-radius: 8px; }
+.tap__nearby-list { list-style: none; margin: 0; padding: 0; }
+.tap__nearby-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--tap-line); }
+.tap__nearby-item:first-child { border-top: 0; }
+.tap__nearby-text { flex: 1 1 auto; min-width: 0; }
+/* Same size on every row, never wrapped */
+.tap__nearby-btn { flex: 0 0 auto; white-space: nowrap; }
+.tap--phone .tap__nearby-item { flex-direction: column; align-items: stretch; }
+.tap--phone .tap__nearby-btn { width: 100%; }
+.tap__nearby-line { font-weight: 700; }
 .tap__selected-text { min-width: 0; }
 .tap__selected-line { font-weight: 700; font-size: 19px; margin-bottom: 2px; }
 .tap__selected-body { display: flex; flex-wrap: wrap; gap: 16px; }

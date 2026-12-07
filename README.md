@@ -55,7 +55,23 @@ All optional, see the `Input.Address` definition in `@wmfs/cardscript-schema`:
 `idPrefix`, `title`, `subtitle`, `placeholder`, `searchEndpoint` (default `wmfs_addressPickerSearch_1_0`),
 `detailsEndpoint` (default `wmfs_addressPickerDetails_1_0`, `false` to turn off),
 `searchFields`, `resultsPerPage`, `tooManyResults`, `searchAsYouType`, `allowGeoLocation`, `showMap`, `markerClick` (`confirm` or `select`), `markerActionLabel`, `markerShape` (`pin` or `dot`), `markerColor`, `selectedMarkerColor`, `showSelectedMarkerLabel`, `markerOutlineColor`, `currentLocationMarkerColor`, `popupActionColor`, `popupActionTextColor`, `popupSecondaryTextColor`,
-`allowManualEntry`, `manualEntryTitle`, `manualEntryNotice`, `manualEntryFields`, `onSelectionEndpoint`, `validation`.
+`allowManualEntry`, `manualEntryTitle`, `manualEntryNotice`, `manualEntryFields`, `onSelectionEndpoint`, `validation`,
+`nearbyEndpoint`, `nearbyRadius`, `suggestRadius`, `nearbyLimit`, `showFieldHints`.
+
+### Pin suggestions on manual entry
+
+When the user can't find the address and adds a pin, the picker asks `nearbyEndpoint`
+(default `wmfs_addressPickerNearby_1_0`, `false` turns it off) what is near the pin:
+
+- **Is it one of these?** Existing addresses within `nearbyRadius` metres (default 40, up to `nearbyLimit`, default 3).
+  Choosing one selects it instead of creating a temporary record.
+- **Pre-fill**: street, locality, town, county and postcode from the nearest address within `suggestRadius`
+  metres (default 250) go into empty fields. Fields the user typed are never overwritten.
+- **Did you mean …?** (`showFieldHints`, default on): under a typed field that looks like a typo of the suggestion,
+  or a postcode that is far from the pin. "Use this" replaces the value; ignoring it is fine.
+
+The endpoint is called with `{ latitude, longitude, radius, suggestRadius, limit, postcode }` and returns
+`{ nearby: [results like the search], suggestion: { addressLine1, addressLine2, townOrCity, county, postcode }, postcodeDistance }`.
 
 ### Data written (prefixed with `idPrefix_` when set)
 
