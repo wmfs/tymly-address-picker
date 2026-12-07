@@ -481,6 +481,7 @@
             :locked="true"
             :draggable="true"
             :focus-on="mapFocus"
+            @zoom="mapZoom = $event"
           >
             <!-- One pin per spot: addresses at the same point (e.g. units in one building) share a pin with a count -->
             <q-map-circle
@@ -651,6 +652,22 @@ import template from 'lodash.template'
 // Centre of Great Britain: where the manual entry pin starts when the config has no defaultCentre
 // and the user's location isn't known
 const DEFAULT_CENTRE = { latitude: 54.0, longitude: -2.5 }
+
+// Pins closer than this on screen (px) overlap, so they share a pin
+const GROUP_PIXELS = 28
+
+// Metres per screen pixel at a Mapbox zoom level and latitude
+function metresPerPixel (zoom, latitude) {
+  return 40075016.686 * Math.cos(Number(latitude) * Math.PI / 180) / (512 * Math.pow(2, Number(zoom)))
+}
+
+// Rough distance in metres between two { latitude, longitude } points (fine for a few hundred metres)
+function metresApart (a, b) {
+  const lat = (Number(a.latitude) + Number(b.latitude)) / 2 * Math.PI / 180
+  const dy = (Number(a.latitude) - Number(b.latitude)) * 111320
+  const dx = (Number(a.longitude) - Number(b.longitude)) * 111320 * Math.cos(lat)
+  return Math.sqrt(dx * dx + dy * dy)
+}
 const MIN_TYPED_LENGTH = 3
 const TYPING_DELAY_MS = 500
 
@@ -674,6 +691,7 @@ export default {
     return {
       // Marker whose popup is open: it shows as the selected pin while the user looks at it
       focusedUprn: null,
+      mapZoom: null,
       // Marker clicked on the results map: { key, items }, shown in the panel over the map
       panel: null,
       panelHeight: null,
@@ -780,10 +798,23 @@ export default {
     // Results on this page grouped by spot, so stacked addresses show as one pin with a count
     resultGroups () {
       const groups = new Map()
-      for (const r of this.resultsWithPoints) {
+      // Addresses close enough for their pins to overlap at the map's zoom share one pin with a count,
+      // so a pin can't hide another one behind it. Zoom in and they split up. Always grouped:
+      // within groupMarkersWithin metres (e.g. units in a building or shops in an arcade)
+      const within = Number(this.config.groupMarkersWithin) >= 0 ? Number(this.config.groupMarkersWithin) : 10
+      const points = this.resultsWithPoints
+      const overlap = (Number(this.mapZoom) > 0 && points.length)
+        ? GROUP_PIXELS * metresPerPixel(this.mapZoom, points[0].latitude)
+        : 0
+      const radius = Math.max(within, overlap)
+      for (const r of points) {
+        const near = [...groups.values()].find(g => metresApart(g, r) <= radius)
+        if (near) {
+          near.items.push(r)
+          continue
+        }
         const key = `${Number(r.latitude).toFixed(6)},${Number(r.longitude).toFixed(6)}`
-        if (!groups.has(key)) groups.set(key, { key, latitude: r.latitude, longitude: r.longitude, items: [] })
-        groups.get(key).items.push(r)
+        groups.set(key, { key, latitude: r.latitude, longitude: r.longitude, items: [r] })
       }
       return [...groups.values()]
     },
@@ -836,6 +867,15 @@ export default {
     }
   },
   watch: {
+    // Regrouped as the map zooms: an open panel follows the pin its first address is now in
+    resultGroups (groups) {
+      if (!this.panel) return
+      const first = this.panel.items[0]
+      const group = first && groups.find(g => g.items.some(r => r.uprn === first.uprn))
+      if (!group) return this.clearMapFocus()
+      this.panel = { key: group.key, items: group.items }
+      this.$nextTick(() => this.checkPanelScroll())
+    },
     page () {
       this.focusedUprn = null
       this.panel = null
@@ -1121,6 +1161,7 @@ export default {
     },
     async choose (result) {
       this.changing = false
+      this.clearMapFocus()
       // Picking the address that's already chosen just goes back to it
       if (this.selected && String(this.selected.uprn) === String(result.uprn)) return
       this.update({
@@ -1208,6 +1249,7 @@ export default {
     // search for the current UPRN so it shows ticked, with the text selected so typing replaces it.
     changeAddress () {
       this.changing = true
+      this.clearMapFocus()
       if (!this.hasSearched && this.selected && this.selected.uprn) {
         this.query = String(this.selected.uprn)
         this.search(1)
@@ -1223,6 +1265,12 @@ export default {
     // Back to the chosen address without picking another
     keepAddress () {
       this.changing = false
+      this.clearMapFocus()
+    },
+    // Forget the marker being looked at (and its panel), so only the chosen address is drawn red
+    clearMapFocus () {
+      this.panel = null
+      this.focusedUprn = null
     },
     enterManually () {
       this.changing = false

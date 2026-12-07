@@ -56,7 +56,7 @@ All optional, see the `Input.Address` definition in `@wmfs/cardscript-schema`:
 `searchFields`, `resultsPerPage`, `tooManyResults`, `searchAsYouType`, `allowGeoLocation`, `showMap`, `markerClick` (`confirm` or `select`), `markerActionLabel`, `markerShape` (`pin` or `dot`), `markerColor`, `selectedMarkerColor`, `showSelectedMarkerLabel`, `markerOutlineColor`, `currentLocationMarkerColor`, `popupActionColor`, `popupActionTextColor`, `popupSecondaryTextColor`,
 `allowManualEntry`, `manualEntryTitle`, `manualEntryNotice`, `manualEntryFields`, `onSelectionEndpoint`, `validation`,
 `text` (wording, below), `map` (props for the maps: see `@wmfs/quasar-map-mapbox`), `defaultCentre` (`{ latitude, longitude }`,
-where the manual pin starts), `staticMapStyle` (Mapbox `owner/style`), `staticMapZoom`.
+where the manual pin starts), `staticMapStyle` (Mapbox `owner/style`), `staticMapZoom`, `groupMarkersWithin` (results map: addresses within this many metres always share one pin, default 10, 0 = only the exact same spot; pins that would overlap at the current zoom are grouped too, and split as you zoom in).
 
 The component has no endpoint names, area or wording of its own beyond these English defaults: the cardscript config
 (`cardscript-to-quasar`) supplies Tymly's defaults.
