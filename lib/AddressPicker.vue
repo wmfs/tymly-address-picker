@@ -172,10 +172,18 @@
       v-else-if="isSelected"
       class="tap__panel"
     >
+      <!-- Change sits at the right of the title, where Cancel shows after clicking it -->
       <div
         v-if="config.title"
-        class="tap__label tap__label--large tap__selected-title"
-      >{{ config.title }}</div>
+        class="tap__title-row tap__selected-title"
+      >
+        <div class="tap__label tap__label--large">{{ config.title }}</div>
+        <a
+          href="#"
+          class="tap__link tap__change"
+          @click.prevent="changeAddress"
+        >{{ t('change') }}<span class="sr-only"> {{ t('changeHidden') }}</span></a>
+      </div>
       <div class="tap__selected-head">
         <div class="tap__selected-text">
           <div class="tap__selected-line">{{ selected.line || selected.label }}</div>
@@ -185,6 +193,7 @@
           >{{ selected.locality }}</div>
         </div>
         <a
+          v-if="!config.title"
           href="#"
           class="tap__link tap__change"
           @click.prevent="changeAddress"
@@ -322,10 +331,19 @@
         class="tap__field"
         :class="{ 'tap__field--error': hasError }"
       >
-        <label
-          :for="inputId(config.id)"
-          class="tap__label tap__label--large"
-        >{{ isPhone && config.allowGeoLocation ? t('orSearch') : config.title }}</label>
+        <div class="tap__title-row">
+          <label
+            :for="inputId(config.id)"
+            class="tap__label tap__label--large"
+          >{{ isPhone && config.allowGeoLocation ? t('orSearch') : config.title }}</label>
+          <!-- After "Change": back to the chosen address, in the same place as Change -->
+          <a
+            v-if="changing && selected"
+            href="#"
+            class="tap__link tap__change"
+            @click.prevent="keepAddress"
+          >{{ t('keepAddress') }}<span class="sr-only"> {{ t('keepAddressHidden', { address: selected.label }) }}</span></a>
+        </div>
         <p
           v-if="config.subtitle"
           :id="inputId(config.id) + '-hint'"
@@ -360,18 +378,6 @@
             @click="search(1)"
           />
         </div>
-      </div>
-
-      <!-- After "Change": go back to the chosen address without picking another -->
-      <div
-        v-if="changing && selected"
-        class="q-mt-sm"
-      >
-        <a
-          href="#"
-          class="tap__link"
-          @click.prevent="keepAddress"
-        >{{ t('keepAddress') }}<span class="sr-only">: {{ selected.label }}</span></a>
       </div>
 
       <div
@@ -1252,7 +1258,8 @@ const DEFAULT_TEXT = {
   removePin: 'Remove pin',
   locationUnavailable: 'Your location is not available. Check location is allowed in your browser settings.',
   change: 'Change',
-  keepAddress: 'Keep the current address',
+  keepAddress: 'Keep current address',
+  keepAddressHidden: '({address})',
   changeHidden: 'address',
   loadingMap: 'Loading map…',
   mapAlt: 'Map showing {address}',
@@ -1495,6 +1502,7 @@ function normalise (s) {
 
 .tap__selected-head { display: flex; align-items: flex-start; gap: 12px; }
 .tap__selected-title { margin-bottom: 12px; }
+.tap__title-row { display: flex; align-items: baseline; gap: 12px; }
 .tap__selected-text { min-width: 0; }
 .tap__selected-line { font-weight: 700; font-size: 19px; margin-bottom: 2px; }
 .tap__selected-body { display: flex; flex-wrap: wrap; gap: 16px; }

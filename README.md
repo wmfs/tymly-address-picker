@@ -65,7 +65,7 @@ The component has no endpoint names, area or wording of its own beyond these Eng
 
 Any key below can be replaced; `{name}` parts are filled in:
 `backToSearch`, `optional`, `error`, `location`, `addPinHint`, `addPin`, `useMyLocation`, `stopUsingMyLocation`, `dragPinHint`,
-`pinLabel`, `pinAt` ({lat}, {lng}), `movePinToMyLocation`, `removePin`, `locationUnavailable`, `change`, `changeHidden`, `keepAddress`,
+`pinLabel`, `pinAt` ({lat}, {lng}), `movePinToMyLocation`, `removePin`, `locationUnavailable`, `change`, `changeHidden`, `keepAddress`, `keepAddressHidden` ({address}),
 `loadingMap`, `mapAlt` ({address}), `uprn`, `maskingNumber`, `dataSource`, `classification`, `status`, `hierarchy`,
 `partOf` ({parent}), `aParentProperty`, `propertiesUnder` ({count}, {properties}), `parentOf` ({count}, {properties}),
 `property`, `properties`, `details`, `loadingDetails`, `detailsUnavailable`, `tryAgain`, `orSearch`, `search`, `cantFind`,
