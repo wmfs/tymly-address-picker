@@ -13,7 +13,7 @@
   ],
   "main": "lib/AddressPicker.vue",
   "dependencies": {
-    "@wmfs/quasar-map-mapbox": "1.33.0",
+    "@wmfs/quasar-map-mapbox": "1.34.0",
     "lodash.template": "4.18.1"
   },
   "peerDependencies": {
