@@ -25,7 +25,7 @@ jobs:
           command: npm test
       - run:
           name: check the plugin schema matches its builder
-          command: npx --yes -p @wmfs/cardscript-attributes@latest cardscript-check --mode schema --plugin ./lib/plugin
+          command: npx --yes -p @wmfs/cardscript-attributes@1 cardscript-check --mode schema --plugin ./lib/plugin
   build:
     docker:
       - image: cimg/node:lts
