@@ -1,6 +1,6 @@
 {
   "name": "@wmfs/tymly-address-picker",
-  "description": "Tymly gazetteer address picker for the cardscript Input.Address element, as a Quasar component",
+  "description": "Tymly gazetteer address picker: the cardscript Input.Address element as a cardscript plugin, and its Quasar component",
   "version": "0.0.0-semantically-released",
   "author": "West Midlands Fire Service",
   "keywords": [
@@ -9,7 +9,8 @@
     "vue",
     "quasar",
     "address",
-    "gazetteer"
+    "gazetteer",
+    "cardscript-plugin"
   ],
   "main": "lib/AddressPicker.vue",
   "dependencies": {
@@ -24,13 +25,20 @@
     "@semantic-release/changelog": "7.0.0",
     "@semantic-release/git": "11.0.1",
     "@semantic-release/release-notes-generator": "14.1.0",
+    "@wmfs/cardscript-extract-defaults": "1.69.0",
+    "@wmfs/cardscript-schema": "1.44.0",
+    "@wmfs/cardscript-to-quasar": "1.277.0",
+    "@wmfs/cardscript-to-vuelidate": "1.71.0",
+    "chai": "4.5.0",
     "conventional-changelog-conventionalcommits": "9.3.1",
     "cz-conventional-changelog": "6.1.1",
-    "semantic-release": "26.0.1"
+    "mocha": "12.0.3",
+    "semantic-release": "26.0.1",
+    "standard": "17.1.2"
   },
   "scripts": {
-    "lint": "echo Lint with the app's eslint config, sorry",
-    "test": "echo No Tests, sorry",
+    "lint": "standard lib/plugin test",
+    "test": "mocha",
     "semantic-release": "semantic-release"
   },
   "license": "MIT",

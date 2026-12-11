@@ -3,6 +3,29 @@ orbs:
   gh-app: wmfs/github-app-token@1.0.0
   tymly: wmfs/tymly-ci@1
 jobs:
+  test:
+    docker:
+      - image: cimg/node:lts
+        auth:
+          username: $DOCKERHUB_USERNAME
+          password: $DOCKERHUB_PASSWORD
+        environment:
+          TZ: "Europe/London"
+    working_directory: ~/repo
+    steps:
+      - checkout
+      - run:
+          name: install
+          command: npm install
+      - run:
+          name: lint the cardscript plugin
+          command: npm run lint
+      - run:
+          name: test the cardscript plugin
+          command: npm test
+      - run:
+          name: check the plugin schema matches its builder
+          command: npx --yes -p @wmfs/cardscript-attributes@1 cardscript-check --mode schema --plugin ./lib/plugin
   build:
     docker:
       - image: cimg/node:lts
@@ -32,7 +55,12 @@ workflows:
           filters:
             branches:
               ignore: master
+      - test:
+          context:
+            - docker-hub-creds
       - build:
+          requires:
+            - test
           context:
             - docker-hub-creds
             - build-env-vars

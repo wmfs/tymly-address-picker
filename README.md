@@ -18,15 +18,26 @@ $ npm install @wmfs/tymly-address-picker --save
 
 ## <a name="usage"></a>Usage
 
-Register the component with the components your cardscript templates are compiled against:
+This package is a cardscript plugin: it owns everything about `Input.Address`, so the core cardscript packages know nothing about it.
+
+- `lib/plugin`: the schema, builder, validation rules and default values (Node and browser)
+- `lib/AddressPicker.vue` (the main export): the Quasar component the builder renders
+
+Register both once at start-up, before any card is processed:
 
 ```js
+import { registerPlugin } from '@wmfs/cardscript-schema' // or from @wmfs/tymly-cardscript-sdk
+import addressPickerPlugin from '@wmfs/tymly-address-picker/lib/plugin'
 import TymlyAddressPicker from '@wmfs/tymly-address-picker'
+
+registerPlugin(addressPickerPlugin)
 
 export default {
   components: { TymlyAddressPicker, ... }
 }
 ```
+
+Without `registerPlugin`, cards with `Input.Address` render nothing for it and get no validation or default values.
 
 Then use `Input.Address` in a card template. `@wmfs/cardscript-to-quasar` renders it as `<tymly-address-picker>`:
 
@@ -99,6 +110,14 @@ If they fail or take longer than 15 seconds, it says they aren't available, with
 Each result's tag shows `dataSourceLabel` (no tag when it's empty). `temporary` results get the highlighted tag.
 `wmfs_addressPickerSearch_1_0` fills these from the gazetteer `data_source`, with labels from
 `gazetteer-property-blueprint/shared/address-data-sources.json`.
+
+## <a name="test"></a>Testing
+
+```bash
+npm test       # the plugin, run through cardscript-to-quasar, cardscript-to-vuelidate and cardscript-extract-defaults
+npm run lint   # the plugin only; the .vue file is linted with the app's eslint config
+npx -p @wmfs/cardscript-attributes cardscript-check --mode schema --plugin ./lib/plugin   # schema matches the builder
+```
 
 ## <a name="license"></a>License
 [MIT](https://github.com/wmfs/tymly/blob/master/packages/concrete-paths/LICENSE)
