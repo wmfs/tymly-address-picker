@@ -17,7 +17,7 @@
 
   Layout matches the other inputs (sc-35369): one panel like a Container, the host app's shared label,
   hint and error classes (form-group, form-label, form-hint, form-error-message), 44px bordered
-  q-inputs and a line under the question. Inside a Container it drops its own panel.
+  q-inputs. Inside a Container it drops its own panel.
 
   States follow the "Tymly unified UI" design board: search, results, too many matches,
   no matches, search unavailable, error, address chosen, manual entry, and a phone layout.
@@ -1476,7 +1476,6 @@ function normalise (s) {
   --tap-ok: #005a30;
   --tap-neutral-soft: #efeeea;
   --tap-focus: #ffdd00;
-  --tap-field-line: rgba(0, 0, 0, 0.24);
   color: var(--tap-ink);
 }
 
@@ -1487,12 +1486,10 @@ function normalise (s) {
 .q-card__section .tap { margin: 0; background: transparent; box-shadow: none; }
 .q-card__section .tap > .q-card__section { padding: 0; }
 
-/* The line under the question, as Quasar draws under other questions */
+/* No line under the question: the panel shows where it ends, as for other inputs */
 .tap__body {
   display: flex;
   flex-direction: column;
-  padding-bottom: var(--space-4, 16px);
-  border-bottom: 1px solid var(--tap-field-line);
 }
 
 .tap__manual { margin-top: var(--space-4, 16px); }

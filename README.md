@@ -65,7 +65,6 @@ The picker uses the host app's shared input layout, like every other input:
 - One panel, as a `Container` (`q-card`), with the title, back link and notice inside it. Inside a `Container` it drops its own panel
 - Label, hint and error: the host's `form-group`, `form-label`, `form-hint`, `form-error-message` and `visually-hidden` styles
 - 44px bordered `q-input`s. The postcode box has `width: postcode` (`10` and `20` work too)
-- A line under the question
 - Input ids are `cardscript-input-<id>`, so the error summary links to them. The summary lists the address search and the manual entry fields that have rules
 
 ### Events
