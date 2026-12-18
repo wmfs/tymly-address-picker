@@ -1,3 +1,14 @@
+## [1.3.0](https://github.com/wmfs/tymly-address-picker/compare/v1.2.0...v1.3.0) (2026-12-18)
+
+### New Feature(s) :rocket:
+
+* [sc-35369] Input.Address: match the shared input layout (panel, title, spacing, 44px inputs, error summary) ([#9](https://github.com/wmfs/tymly-address-picker/issues/9)) ([182ea80](https://github.com/wmfs/tymly-address-picker/commit/182ea80cefdba010178e809ed423193e07824fab))
+
+### Build system dependencies :hammer:
+
+* **deps-dev:** update [@wmfs](https://github.com/wmfs) packages ([#8](https://github.com/wmfs/tymly-address-picker/issues/8)) ([a2295d7](https://github.com/wmfs/tymly-address-picker/commit/a2295d751939ab1fbd0458888cb9ed324bfff5af))
+* **deps-dev:** update devdependencies (non-major) ([#7](https://github.com/wmfs/tymly-address-picker/issues/7)) ([0724677](https://github.com/wmfs/tymly-address-picker/commit/07246778c61d4dd79a5b9a286fe097a222d3ff44))
+
 ## [1.2.0](https://github.com/wmfs/tymly-address-picker/compare/v1.1.0...v1.2.0) (2026-12-11)
 
 ### New Feature(s) :rocket:
