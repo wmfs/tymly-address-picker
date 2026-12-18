@@ -53,7 +53,7 @@ Then use `Input.Address` in a card template. `@wmfs/cardscript-to-quasar` render
 | `model` | required | Card data. The picker reads it and emits `update` with the values to merge; it never changes it directly |
 | `validation` | | `v$.data` from vuelidate |
 | `invalidFields` | | Fields that failed on submit, with messages |
-| `fieldErrorMessage` | | `(id, { title, ask }) => message`: the host's message for a field's current error. The builder passes the card's `fieldErrorMessage`, so the picker and the error summary say the same thing |
+| `fieldErrorMessage` | | `(id, { title, ask }) => message`: the host's message for a field's current error. The builder passes the card's `fieldErrorMessage`, so the picker and the error summary say the same thing. The card's wording (`validation.message`, a manual field's `message`, `text.enterField`) reaches the host as validation messages. A postcode's own `message` covers both empty and not a postcode; without one the host words them. The `text` keys `checkThisField`, `checkField` and `postcodeInvalid` are only used by hosts without `fieldErrorMessage` |
 | `spacingClass` | | Space above and below the question inside the panel (the cardscript `spacing` class). Set by the builder |
 | `execute` | | `async ({ stateMachineName, input, sendResponse }) => ({ status, ctx })`. Defaults to `this.$tymly.executions.execute` (TymlySDK from `@wmfs/tymly-cardscript-sdk`) |
 | `mapboxAccessToken` | | For the still map of the chosen address. Defaults to `process.env.MAPBOX_ACCESS_TOKEN`, as `@wmfs/quasar-map-mapbox` uses |
@@ -62,7 +62,7 @@ Then use `Input.Address` in a card template. `@wmfs/cardscript-to-quasar` render
 
 The picker uses the host app's shared input layout, like every other input:
 
-- One panel, as a `Container` (`q-card`), with the title, back link and notice inside it. Inside a `Container` it drops its own panel
+- One panel, as a `Container` (`q-card`), with the title, back link and notice inside it. Inside a `Container` the picker's panel loses its background, margin and padding, so it doesn't show twice. This is CSS (`.q-card__section .tap`), so it relies on `Container` rendering a `q-card-section`
 - Label, hint and error: the host's `form-group`, `form-label`, `form-hint`, `form-error-message` and `visually-hidden` styles
 - 44px bordered `q-input`s. The postcode box has `width: postcode` (`10` and `20` work too)
 - Input ids are `cardscript-input-<id>`, so the error summary links to them. The summary lists the address search and the manual entry fields that have rules
@@ -121,6 +121,12 @@ If they fail or take longer than 15 seconds, it says they aren't available, with
 Each result's tag shows `dataSourceLabel` (no tag when it's empty). `temporary` results get the highlighted tag.
 `wmfs_addressPickerSearch_1_0` fills these from the gazetteer `data_source`, with labels from
 `gazetteer-property-blueprint/shared/address-data-sources.json`.
+
+## <a name="release"></a>Releasing
+
+The plugin uses the `summaryFields` hook, and `registerPlugin` rejects keys it doesn't know. Release
+`@wmfs/cardscript-schema` (with `summaryFields`) and `@wmfs/cardscript-to-quasar` before this package,
+and update the host's `@wmfs/cardscript-schema` with it, or the host fails when it registers the plugin.
 
 ## <a name="test"></a>Testing
 

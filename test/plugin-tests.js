@@ -87,6 +87,23 @@ describe('Input.Address plugin', () => {
       expect(messages.addressLine1).to.eql('Enter address line 1')
     })
 
+    it('passes the card\'s wording to the host as messages (sc-35369)', () => {
+      const [, messages] = converter(card({
+        id: 'uprn',
+        type: 'Input.Address',
+        text: { enterField: 'Type the {field}' },
+        manualEntryFields: ['addressLine1', { key: 'townOrCity', message: 'Which town?' }, { key: 'postcode', message: 'Enter a UK postcode' }]
+      }))
+      expect(messages.addressLine1).to.eql('Type the address line 1')
+      expect(messages.townOrCity).to.eql('Which town?')
+      expect(messages.postcode).to.eql('Enter a UK postcode')
+    })
+
+    it('leaves postcode wording to the host unless the card sets it', () => {
+      const [, messages] = converter(card({ id: 'uprn', type: 'Input.Address' }))
+      expect(messages).to.not.have.property('postcode')
+    })
+
     it('prefixes the manual entry fields with idPrefix', () => {
       const [vuelidate] = converter(card({ id: 'home_selectedUprn', idPrefix: 'home', type: 'Input.Address' }))
       expect(vuelidate.home_addressLine1.requiredIf.$validator).to.be.a('function')

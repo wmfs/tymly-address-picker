@@ -1048,6 +1048,8 @@ export default {
       const v = this.validation && this.validation[id]
       if (v && typeof v.$touch === 'function') v.$touch()
     },
+    // The host's message when it has fieldErrorMessage (the card's wording reaches it through the
+    // validation messages); the picker's own wording below is only for hosts without it
     fieldError (id) {
       const v = this.validation && this.validation[id]
       if (!v || !v.$error) return null
@@ -1062,7 +1064,7 @@ export default {
       if ((failed('required') || failed('requiredIf')) && !this.model[id]) {
         return field.message || this.t('enterField', { field: field.title.toLowerCase() })
       }
-      if (failed('postcode')) return field.invalidMessage || this.t('postcodeInvalid')
+      if (failed('postcode')) return this.t('postcodeInvalid')
       return field.message || this.t('checkField', { field: field.title.toLowerCase() })
     },
     describedBy (field) {
