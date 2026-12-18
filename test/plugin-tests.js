@@ -27,9 +27,51 @@ describe('Input.Address plugin', () => {
       expect(template).to.not.contain('"title"')
     })
 
+    it('passes the host\'s error messages and the spacing to the picker (sc-35369)', () => {
+      const { template } = cardscriptToQuasar(card({ type: 'Input.Address', id: 'selectedUprn' }))
+      expect(template).to.contain(':field-error-message="fieldErrorMessage"')
+      expect(template).to.contain('spacing-class="space-py-2"')
+      const { template: large } = cardscriptToQuasar(card({ type: 'Input.Address', id: 'selectedUprn', spacing: 'large' }))
+      expect(large).to.contain('spacing-class="space-py-6"')
+    })
+
+    it('makes the postcode box postcode width', () => {
+      const { template } = cardscriptToQuasar(card({ type: 'Input.Address', id: 'selectedUprn' }))
+      expect(template).to.contain('&quot;key&quot;:&quot;postcode&quot;,&quot;id&quot;:&quot;postcode&quot;')
+      expect(template).to.contain('&quot;width&quot;:&quot;postcode&quot;')
+    })
+
     it('wraps the picker in showWhen', () => {
       const { template } = cardscriptToQuasar(card({ type: 'Input.Address', id: 'uprn', showWhen: 'data.isReady === true' }))
       expect(template).to.contain('<template v-if="data.isReady === true">')
+    })
+  })
+
+  describe('error summary (sc-35369)', () => {
+    const summaryList = template => {
+      const match = template.match(/<template v-for="f in (\[.*?\])" :key="f.id">/)
+      return JSON.parse(match[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&lt;/g, '<'))
+    }
+
+    it('lists the address search, then the manual entry fields with rules', () => {
+      const { template } = cardscriptToQuasar(card({ type: 'Input.Address', id: 'selectedUprn' }))
+      expect(summaryList(template).map(f => [f.id, f.title, f.ask])).to.eql([
+        ['selectedUprn', 'Find the address', 'select'],
+        ['addressLine1', 'Address line 1', 'enter'],
+        ['townOrCity', 'Town or city', 'enter'],
+        ['postcode', 'Postcode', 'enter']
+      ])
+    })
+
+    it('uses the card\'s title and idPrefix', () => {
+      const { template } = cardscriptToQuasar(card({ type: 'Input.Address', id: 'home_uprn', idPrefix: 'home', title: 'Home address' }))
+      expect(summaryList(template).map(f => f.id)).to.eql(['home_uprn', 'home_addressLine1', 'home_townOrCity', 'home_postcode'])
+      expect(summaryList(template)[0].title).to.eql('Home address')
+    })
+
+    it('lists only the search when manual entry is off', () => {
+      const { template } = cardscriptToQuasar(card({ type: 'Input.Address', id: 'uprn', allowManualEntry: false }))
+      expect(summaryList(template).map(f => f.id)).to.eql(['uprn'])
     })
   })
 

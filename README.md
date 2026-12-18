@@ -20,7 +20,7 @@ $ npm install @wmfs/tymly-address-picker --save
 
 This package is a cardscript plugin: it owns everything about `Input.Address`, so the core cardscript packages know nothing about it.
 
-- `lib/plugin`: the schema, builder, validation rules and default values (Node and browser)
+- `lib/plugin`: the schema, builder, validation rules, default values and error summary fields (Node and browser)
 - `lib/AddressPicker.vue` (the main export): the Quasar component the builder renders
 
 Register both once at start-up, before any card is processed:
@@ -53,8 +53,20 @@ Then use `Input.Address` in a card template. `@wmfs/cardscript-to-quasar` render
 | `model` | required | Card data. The picker reads it and emits `update` with the values to merge; it never changes it directly |
 | `validation` | | `v$.data` from vuelidate |
 | `invalidFields` | | Fields that failed on submit, with messages |
+| `fieldErrorMessage` | | `(id, { title, ask }) => message`: the host's message for a field's current error. The builder passes the card's `fieldErrorMessage`, so the picker and the error summary say the same thing |
+| `spacingClass` | | Space above and below the question inside the panel (the cardscript `spacing` class). Set by the builder |
 | `execute` | | `async ({ stateMachineName, input, sendResponse }) => ({ status, ctx })`. Defaults to `this.$tymly.executions.execute` (TymlySDK from `@wmfs/tymly-cardscript-sdk`) |
 | `mapboxAccessToken` | | For the still map of the chosen address. Defaults to `process.env.MAPBOX_ACCESS_TOKEN`, as `@wmfs/quasar-map-mapbox` uses |
+
+### Layout
+
+The picker uses the host app's shared input layout, like every other input:
+
+- One panel, as a `Container` (`q-card`), with the title, back link and notice inside it. Inside a `Container` it drops its own panel
+- Label, hint and error: the host's `form-group`, `form-label`, `form-hint`, `form-error-message` and `visually-hidden` styles
+- 44px bordered `q-input`s. The postcode box has `width: postcode` (`10` and `20` work too)
+- A line under the question
+- Input ids are `cardscript-input-<id>`, so the error summary links to them. The summary lists the address search and the manual entry fields that have rules
 
 ### Events
 
