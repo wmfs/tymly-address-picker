@@ -7,642 +7,660 @@
     validation     v$.data from vuelidate
     invalidFields  fields that failed on submit, with messages
   Optional:
+    fieldErrorMessage  (id, { title, ask }) => message: the host's message for a field's current error,
+                   so the picker and the error summary say the same thing
+    spacingClass   space above and below the question (cardscript spacing), as other inputs have
     execute        async ({ stateMachineName, input, sendResponse }) => ({ status, ctx }).
                    Defaults to this.$tymly.executions.execute (TymlySDK from @wmfs/tymly-cardscript-sdk).
 
   It never changes `model` directly: it emits `update` with the values to merge.
 
+  Layout matches the other inputs (sc-35369): one panel like a Container, the host app's shared label,
+  hint and error classes (form-group, form-label, form-hint, form-error-message), 44px bordered
+  q-inputs. Inside a Container it drops its own panel.
+
   States follow the "Tymly unified UI" design board: search, results, too many matches,
   no matches, search unavailable, error, address chosen, manual entry, and a phone layout.
 -->
 <template>
-  <div
-    class="tap"
+  <q-card
+    class="tap no-shadow q-my-md"
     :class="{ 'tap--phone': isPhone, 'tap--error': hasError }"
   >
-    <!-- Manual entry -->
-    <template v-if="isManual">
-      <a
-        href="#"
-        class="tap__link tap__back"
-        @click.prevent="backToSearch"
-      >{{ t('backToSearch') }}</a>
-      <div class="tap__heading q-mt-md">{{ config.manualEntryTitle }}</div>
+    <q-card-section>
+      <div :class="spacingClass">
+        <div class="tap__body">
+          <!-- Manual entry: back link, title and notice sit in the question (GOV.UK address pattern) -->
+          <template v-if="isManual">
+            <a
+              href="#"
+              class="tap__link tap__back"
+              @click.prevent="backToSearch"
+            >{{ t('backToSearch') }}</a>
 
-      <div
-        v-if="config.manualEntryNotice"
-        class="tap__banner tap__banner--change q-mt-md"
-      >
-        {{ config.manualEntryNotice }}
-      </div>
+            <fieldset class="tap__fieldset tap__manual">
+              <legend class="form-label tap__legend">{{ config.manualEntryTitle }}</legend>
 
-      <div class="tap__panel q-mt-md">
-        <div
-          v-for="field in config.manualEntryFields"
-          :id="`CARDSCRIPT_${field.id}`"
-          :key="field.id"
-          class="tap__field"
-          :class="{ 'tap__field--error': fieldError(field.id), 'tap__field--short': field.width === 'short' }"
-        >
-          <label
-            :for="inputId(field.id)"
-            class="tap__label"
-          >
-            {{ field.title }}
-            <span
-              v-if="!field.required"
-              class="tap__optional"
-            >{{ t('optional') }}</span>
-          </label>
-          <p
-            v-if="field.hint"
-            :id="inputId(field.id) + '-hint'"
-            class="tap__hint"
-          >{{ field.hint }}</p>
-          <p
-            v-if="fieldError(field.id)"
-            :id="inputId(field.id) + '-error'"
-            class="tap__error-message"
-          >
-            <span class="sr-only">{{ t('error') }} </span>{{ fieldError(field.id) }}
-          </p>
-          <input
-            :id="inputId(field.id)"
-            class="tap__input"
-            :value="model[field.id]"
-            :autocomplete="field.autocomplete || 'off'"
-            :aria-invalid="fieldError(field.id) ? 'true' : 'false'"
-            :aria-describedby="describedBy(field)"
-            @input="e => update({ [field.id]: e.target.value || null })"
-            @blur="onFieldBlur(field)"
-          >
-        </div>
-
-        <div
-          v-if="config.showMap"
-          class="tap__field"
-        >
-          <div class="tap__label">
-            {{ t('location') }} <span class="tap__optional">{{ t('optional') }}</span>
-          </div>
-
-          <!-- No pin yet: nothing is saved until the user chooses to add one -->
-          <template v-if="!hasManualPin">
-            <p class="tap__hint">{{ t('addPinHint') }}</p>
-            <div class="tap__row">
-              <q-btn
-                class="tap__quiet-btn"
-                no-caps
-                unelevated
-                :label="t('addPin')"
-                @click="addPin"
-              />
-              <q-btn
-                v-if="config.allowGeoLocation"
-                class="tap__quiet-btn"
-                no-caps
-                unelevated
-                :loading="locating"
-                :label="t('useMyLocation')"
-                @click="pinMyLocation"
-              />
-            </div>
-          </template>
-
-          <!-- Pin added: drag it, move it to your location, or remove it -->
-          <template v-else>
-            <p class="tap__hint">{{ t('dragPinHint') }}</p>
-            <div class="tap__map">
-              <q-map
-                v-bind="config.map || {}"
-                :access-token="mapboxAccessToken"
-                :key="`manual-${manualMapKey}`"
-                :locked="false"
-                :draggable="true"
-                :centre-latitude="manualPin.latitude"
-                :centre-longitude="manualPin.longitude"
+              <div
+                v-if="config.manualEntryNotice"
+                class="tap__banner tap__banner--change"
               >
-                <q-map-circle
-                  format="LatLon"
-                  :latitude="manualPin.latitude"
-                  :longitude="manualPin.longitude"
-                  :showMarker="true"
-                  :shape="config.markerShape"
-                  :color="config.markerColor"
-                  :outline-color="config.markerOutlineColor"
-                  :label="t('pinLabel')"
-                  @latitude="v => update({ [keys.latitude]: v })"
-                  @longitude="v => update({ [keys.longitude]: v })"
-                />
-              </q-map>
-            </div>
-            <div class="tap__row q-mt-sm">
-              <span
-                class="tap__muted"
-                role="status"
-              >{{ t('pinAt', { lat: formatCoord(model[keys.latitude]), lng: formatCoord(model[keys.longitude]) }) }}</span>
-              <q-btn
-                v-if="config.allowGeoLocation"
-                class="tap__quiet-btn"
-                no-caps
-                unelevated
-                :loading="locating"
-                :label="t('movePinToMyLocation')"
-                @click="pinMyLocation"
-              />
-              <a
-                href="#"
-                class="tap__link"
-                @click.prevent="removePin"
-              >{{ t('removePin') }}</a>
-            </div>
-          </template>
+                {{ config.manualEntryNotice }}
+              </div>
 
-          <p
-            v-if="locationError"
-            class="tap__warning q-mt-sm"
-            role="status"
-          >{{ locationError }}</p>
-        </div>
-      </div>
-    </template>
-
-    <!-- Address chosen. The title stays above it, as the field's label -->
-    <div
-      v-else-if="isSelected"
-      class="tap__panel"
-    >
-      <!-- Change sits at the right of the title, where Cancel shows after clicking it -->
-      <div
-        v-if="config.title"
-        class="tap__title-row tap__selected-title"
-      >
-        <div class="tap__label tap__label--large">{{ config.title }}</div>
-        <a
-          href="#"
-          class="tap__link tap__change"
-          @click.prevent="changeAddress"
-        >{{ t('change') }}<span class="sr-only"> {{ t('changeHidden') }}</span></a>
-      </div>
-      <div class="tap__selected-head">
-        <div class="tap__selected-text">
-          <div class="tap__selected-line">{{ selected.line || selected.label }}</div>
-          <div
-            v-if="selected.locality"
-            class="tap__muted"
-          >{{ selected.locality }}</div>
-        </div>
-        <a
-          v-if="!config.title"
-          href="#"
-          class="tap__link tap__change"
-          @click.prevent="changeAddress"
-        >{{ t('change') }}<span class="sr-only"> {{ t('changeHidden') }}</span></a>
-      </div>
-
-      <div class="tap__selected-body q-mt-md">
-        <div
-          v-if="config.showMap && selectedHasPoint && staticMapUrl && !staticMapFailed"
-          class="tap__map tap__map--small tap__static-frame"
-        >
-          <span
-            v-if="!staticMapLoaded"
-            class="tap__static-loading"
-            aria-hidden="true"
-          >{{ t('loadingMap') }}</span>
-          <img
-            :key="staticMapUrl"
-            :src="staticMapUrl"
-            :alt="t('mapAlt', { address: selected.line || selected.label })"
-            class="tap__static-map"
-            :class="{ 'tap__static-map--loaded': staticMapLoaded }"
-            @load="staticMapLoaded = true"
-            @error="staticMapFailed = true"
-          >
-          <!-- Same pin as the selected marker on the results map. The map is centred on the address, so its tip sits in the middle -->
-          <svg
-            v-if="staticMapLoaded"
-            class="tap__static-pin"
-            viewBox="0 0 30 40"
-            aria-hidden="true"
-            focusable="false"
-          >
-            <path
-              d="M15 1.5C7.5 1.5 1.5 7.4 1.5 14.8c0 9.9 13.5 23.7 13.5 23.7s13.5-13.8 13.5-23.7C28.5 7.4 22.5 1.5 15 1.5z"
-              :fill="config.selectedMarkerColor"
-              :stroke="config.markerOutlineColor"
-              stroke-width="2.5"
-            />
-            <circle cx="15" cy="15" r="5.5" :fill="config.markerOutlineColor" />
-          </svg>
-          <!-- Short label next to the pin, as on the results map. Hidden from screen readers: the heading above says the same -->
-          <span
-            v-if="staticMapLoaded && staticPinLabel"
-            class="tap__static-label"
-            aria-hidden="true"
-            :style="{ color: config.selectedMarkerColor, '--tap-halo': config.markerOutlineColor }"
-          >{{ staticPinLabel }}</span>
-        </div>
-        <dl class="tap__summary">
-          <div>
-            <dt>{{ t('uprn') }}</dt>
-            <dd class="tap__mono">{{ details && details.maskingNumber ? selected.uprn : (selected.reference || selected.uprn) }}</dd>
-          </div>
-          <div v-if="details && details.maskingNumber">
-            <dt>{{ t('maskingNumber') }}</dt>
-            <dd class="tap__mono">{{ details.maskingNumber }}</dd>
-          </div>
-          <div v-if="selected.dataSourceLabel">
-            <dt>{{ t('dataSource') }}</dt>
-            <dd>
-              <span
-                class="tap__tag"
-                :class="selected.temporary ? 'tap__tag--info' : 'tap__tag--grey'"
-              >{{ selected.dataSourceLabel }}</span>
-            </dd>
-          </div>
-          <div v-if="details && details.classification">
-            <dt>{{ t('classification') }}</dt>
-            <dd>
-              {{ details.classification.title }} <span class="tap__mono tap__muted">({{ details.classification.code }})</span>
-              <span
-                v-if="details.classification.path"
-                class="tap__dd-sub"
-              >{{ details.classification.path }}</span>
-            </dd>
-          </div>
-          <div v-if="status">
-            <dt>{{ t('status') }}</dt>
-            <dd><span class="tap__tag tap__tag--ok">{{ status }}</span></dd>
-          </div>
-          <div v-if="hierarchy && hierarchy.parentUprn">
-            <dt>{{ t('hierarchy') }}</dt>
-            <dd>
-              {{ t('partOf', { parent: hierarchy.parentAddressLabel || t('aParentProperty') }) }}
-              <span class="tap__dd-sub"><span class="tap__mono">{{ t('uprn') }} {{ hierarchy.parentUprn }}</span> · {{ t('propertiesUnder', { count: hierarchy.siblingCount, properties: hierarchy.siblingCount === 1 ? t('property') : t('properties') }) }}</span>
-            </dd>
-          </div>
-          <div v-else-if="hierarchy && hierarchy.childrenCount > 0">
-            <dt>{{ t('hierarchy') }}</dt>
-            <dd>{{ t('parentOf', { count: hierarchy.childrenCount, properties: hierarchy.childrenCount === 1 ? t('property') : t('properties') }) }}</dd>
-          </div>
-          <div v-if="loadingDetails">
-            <dt class="sr-only">{{ t('details') }}</dt>
-            <dd
-              class="tap__muted tap__small"
-              role="status"
-            >{{ t('loadingDetails') }}</dd>
-          </div>
-          <div v-else-if="!details && detailsUnavailable === selected.uprn">
-            <dt class="sr-only">{{ t('details') }}</dt>
-            <dd
-              class="tap__muted tap__small"
-              role="status"
-            >
-              {{ t('detailsUnavailable') }}
-              <a
-                href="#"
-                class="tap__link"
-                @click.prevent="loadDetails(selected, { retry: true })"
-              >{{ t('tryAgain') }}</a>
-            </dd>
-          </div>
-        </dl>
-      </div>
-    </div>
-
-    <!-- Search -->
-    <div
-      v-else
-      class="tap__panel"
-    >
-      <q-btn
-        v-if="isPhone && config.allowGeoLocation"
-        class="tap__quiet-btn full-width q-mb-md"
-        no-caps
-        unelevated
-        :loading="locating"
-        :label="nearMe ? t('stopUsingMyLocation') : t('useMyLocation')"
-        :aria-pressed="nearMe ? 'true' : 'false'"
-        @click="toggleNearMe"
-      />
-
-      <div
-        class="tap__field"
-        :class="{ 'tap__field--error': hasError }"
-      >
-        <div class="tap__title-row">
-          <label
-            :for="inputId(config.id)"
-            class="tap__label tap__label--large"
-          >{{ isPhone && config.allowGeoLocation ? t('orSearch') : config.title }}</label>
-          <!-- After "Change": back to the chosen address, in the same place as Change -->
-          <a
-            v-if="changing && selected"
-            href="#"
-            class="tap__link tap__change"
-            @click.prevent="keepAddress"
-          >{{ t('keepAddress') }}<span class="sr-only"> {{ t('keepAddressHidden', { address: selected.label }) }}</span></a>
-        </div>
-        <p
-          v-if="config.subtitle"
-          :id="inputId(config.id) + '-hint'"
-          class="tap__hint"
-        >{{ config.subtitle }}</p>
-        <p
-          v-if="hasError"
-          :id="inputId(config.id) + '-error'"
-          class="tap__error-message"
-        >
-          <span class="sr-only">{{ t('error') }} </span>{{ errorMessage }}
-        </p>
-        <div class="tap__search">
-          <input
-            :id="inputId(config.id)"
-            v-model="query"
-            type="search"
-            class="tap__input tap__search-input"
-            autocomplete="off"
-            :placeholder="config.placeholder"
-            :aria-invalid="hasError ? 'true' : 'false'"
-            :aria-describedby="searchDescribedBy"
-            @input="onType"
-            @keydown.enter.prevent="search(1)"
-          >
-          <q-btn
-            class="tap__search-btn"
-            no-caps
-            unelevated
-            :loading="searching"
-            :label="t('search')"
-            @click="search(1)"
-          />
-        </div>
-      </div>
-
-      <div
-        v-if="!isPhone && (config.allowGeoLocation || (config.allowManualEntry && !hasSearched))"
-        class="tap__row q-mt-md"
-      >
-        <q-btn
-          v-if="config.allowGeoLocation"
-          class="tap__quiet-btn"
-          no-caps
-          unelevated
-          :loading="locating"
-          :label="nearMe ? t('stopUsingMyLocation') : t('useMyLocation')"
-          :aria-pressed="nearMe ? 'true' : 'false'"
-          @click="toggleNearMe"
-        />
-        <a
-          v-if="config.allowManualEntry && !hasSearched"
-          href="#"
-          class="tap__link"
-          @click.prevent="enterManually"
-        >{{ t('cantFind') }}</a>
-      </div>
-
-      <p
-        v-if="locationError"
-        class="tap__warning q-mt-md"
-        role="status"
-      >{{ locationError }}</p>
-
-      <!-- Search unavailable -->
-      <div
-        v-if="searchFailed"
-        class="tap__banner tap__banner--change q-mt-md"
-        role="status"
-      >
-        <b>{{ t('searchUnavailable') }}</b>
-        <div>{{ config.allowManualEntry ? t('searchUnavailableHintManual') : t('searchUnavailableHint') }}</div>
-        <q-btn
-          class="tap__quiet-btn q-mt-sm"
-          no-caps
-          unelevated
-          :label="t('tryAgain')"
-          @click="goToPage(page)"
-        />
-      </div>
-
-      <!-- Too many matches -->
-      <div
-        v-else-if="tooMany"
-        class="tap__banner tap__banner--change q-mt-md"
-        role="status"
-      >
-        <b>{{ t('tooMany', { count: config.tooManyResults, query: lastQuery }) }}</b>
-        <div>{{ t('tooManyHint') }}</div>
-      </div>
-
-      <!-- No matches -->
-      <div
-        v-else-if="hasSearched && totalHits === 0 && !searching"
-        class="tap__banner tap__banner--change q-mt-md"
-        role="status"
-      >
-        <b>{{ t('noMatches', { query: lastQuery }) }}</b>
-        <div>{{ t('noMatchesHint') }}</div>
-      </div>
-
-      <!-- Results -->
-      <div
-        v-else-if="results.length > 0"
-        class="tap__results"
-        :class="{ 'tap__results--busy': searching }"
-        :aria-busy="searching ? 'true' : 'false'"
-      >
-        <div class="tap__row tap__results-head q-mt-md">
-          <p
-            class="tap__count"
-            role="status"
-          >{{ searching ? t('searching') : resultsSummary }}</p>
-          <a
-            v-if="config.showMap && resultsWithPoints.length > 0"
-            href="#"
-            class="tap__link tap__small"
-            :aria-expanded="showResultsMap ? 'true' : 'false'"
-            @click.prevent="showResultsMap = !showResultsMap"
-          >{{ showResultsMap ? t('hideMap') : t('showOnMap') }}</a>
-        </div>
-
-        <p
-          v-if="showResultsMap"
-          class="tap__muted tap__small q-mt-sm q-mb-none"
-        >{{ mapHint }}</p>
-        <div
-          v-if="showResultsMap"
-          class="tap__map q-mt-sm"
-        >
-          <q-map
-            v-bind="config.map || {}"
-            :access-token="mapboxAccessToken"
-            :key="`results-${page}-${lastQuery}`"
-            :locked="true"
-            :draggable="true"
-            :focus-on="mapFocus"
-            @zoom="mapZoom = $event"
-          >
-            <!-- One pin per spot: addresses at the same point (e.g. units in one building) share a pin with a count -->
-            <q-map-circle
-              v-for="g in resultGroups"
-              :key="g.key"
-              format="LatLon"
-              :latitude="g.latitude"
-              :longitude="g.longitude"
-              :showMarker="true"
-              :locked="true"
-              :shape="config.markerShape"
-              :color="config.markerColor"
-              :selected="groupSelected(g)"
-              :selected-color="config.selectedMarkerColor"
-              :selected-label="config.showSelectedMarkerLabel === false ? '' : groupLabel(g)"
-              :outline-color="config.markerOutlineColor"
-              :popup-action-color="config.popupActionColor"
-              :popup-action-text-color="config.popupActionTextColor"
-              :popup-secondary-text-color="config.popupSecondaryTextColor"
-              :marker-label="g.items.length > 1 ? t('groupLabel', { count: g.items.length }) : ''"
-              :hover-label="g.items.length > 1 ? t('groupHere', { count: g.items.length }) : (g.items[0].line || g.items[0].label)"
-              @click="openPanel(g)"
-            />
-            <q-map-circle
-              v-if="nearMe && nearMePosition"
-              format="LatLon"
-              :latitude="nearMePosition.lat"
-              :longitude="nearMePosition.lng"
-              :showMarker="true"
-              :locked="true"
-              :color="config.currentLocationMarkerColor"
-              :outline-color="config.markerOutlineColor"
-              :label="t('youAreHere')"
-            />
-          </q-map>
-          <!-- Details of the marker the user clicked, in a panel over the left of the map (like Google Maps) -->
-          <div
-            v-if="panel"
-            class="tap__map-panel"
-            role="region"
-            :aria-label="panelTitle"
-            :style="panelHeight ? { maxHeight: `${panelHeight}px` } : null"
-          >
-            <div class="tap__map-panel-head">
-              <div class="tap__map-panel-title">{{ panelTitle }}</div>
-              <button
-                type="button"
-                class="tap__map-panel-close"
-                :aria-label="t('close')"
-                @click="closePanel"
+              <div
+                v-for="field in config.manualEntryFields"
+                :id="`CARDSCRIPT_${field.id}`"
+                :key="field.id"
+                class="form-group tap__field"
+                :class="{ 'form-group--error': fieldError(field.id) }"
               >
-                <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-              </button>
-            </div>
-            <ul
-              ref="panelList"
-              class="tap__map-panel-list"
-              @scroll="checkPanelScroll"
-            >
-              <li
-                v-for="r in panel.items"
-                :key="r.uprn"
-                class="tap__map-panel-item"
-                :class="{ 'tap__map-panel-item--chosen': r.uprn === model[keys.uprn] }"
-              >
-                <div class="tap__map-panel-line">{{ r.line || r.label }}</div>
-                <div
-                  v-if="r.locality"
-                  class="tap__muted tap__small"
-                >{{ r.locality }}</div>
-                <div class="tap__muted tap__small">
-                  {{ t('uprn') }} <span class="tap__mono">{{ r.uprn }}</span>
-                  <span
-                    v-if="r.dataSourceLabel"
-                    class="tap__tag q-ml-xs"
-                    :class="r.temporary ? 'tap__tag--info' : 'tap__tag--grey'"
-                  >{{ r.dataSourceLabel }}</span>
+                <div class="form-label-row">
+                  <label
+                    :for="inputId(field.id)"
+                    class="form-label"
+                  >
+                    {{ field.title }}
+                    <span
+                      v-if="!field.required"
+                      class="tap__optional"
+                    >{{ t('optional') }}</span>
+                  </label>
                 </div>
-                <button
-                  type="button"
-                  class="tap__map-panel-choose"
-                  :style="{ background: config.popupActionColor, color: config.popupActionTextColor }"
-                  :aria-label="`${config.markerActionLabel || t('chooseThisAddress')}: ${r.label}`"
-                  @click="choosePanelItem(r)"
-                >{{ r.uprn === model[keys.uprn] ? t('chosen') : (config.markerActionLabel || t('chooseThisAddress')) }}</button>
-              </li>
-            </ul>
-            <!-- Says there is more below until the list is scrolled to the end -->
+                <div
+                  v-if="field.hint"
+                  :id="inputId(field.id) + '-hint'"
+                  class="form-hint"
+                >{{ field.hint }}</div>
+                <p
+                  v-if="fieldError(field.id)"
+                  :id="inputId(field.id) + '-error'"
+                  class="form-error-message"
+                >
+                  <span class="visually-hidden">{{ t('error') }} </span>{{ fieldError(field.id) }}
+                </p>
+                <q-input
+                  :for="inputId(field.id)"
+                  :model-value="model[field.id]"
+                  outlined
+                  dense
+                  hide-bottom-space
+                  :class="widthClass(field)"
+                  :autocomplete="field.autocomplete || 'off'"
+                  :aria-invalid="fieldError(field.id) ? 'true' : 'false'"
+                  :aria-describedby="describedBy(field)"
+                  @update:model-value="v => update({ [field.id]: v || null })"
+                  @blur="onFieldBlur(field)"
+                />
+              </div>
+
+              <div
+                v-if="config.showMap"
+                class="form-group tap__field"
+              >
+                <div class="form-label-row">
+                  <span class="form-label">
+                    {{ t('location') }} <span class="tap__optional">{{ t('optional') }}</span>
+                  </span>
+                </div>
+
+                <!-- No pin yet: nothing is saved until the user chooses to add one -->
+                <template v-if="!hasManualPin">
+                  <div class="form-hint">{{ t('addPinHint') }}</div>
+                  <div class="tap__row">
+                    <q-btn
+                      class="tap__quiet-btn"
+                      no-caps
+                      unelevated
+                      :label="t('addPin')"
+                      @click="addPin"
+                    />
+                    <q-btn
+                      v-if="config.allowGeoLocation"
+                      class="tap__quiet-btn"
+                      no-caps
+                      unelevated
+                      :loading="locating"
+                      :label="t('useMyLocation')"
+                      @click="pinMyLocation"
+                    />
+                  </div>
+                </template>
+
+                <!-- Pin added: drag it, move it to your location, or remove it -->
+                <template v-else>
+                  <div class="form-hint">{{ t('dragPinHint') }}</div>
+                  <div class="tap__map">
+                    <q-map
+                      v-bind="config.map || {}"
+                      :access-token="mapboxAccessToken"
+                      :key="`manual-${manualMapKey}`"
+                      :locked="false"
+                      :draggable="true"
+                      :centre-latitude="manualPin.latitude"
+                      :centre-longitude="manualPin.longitude"
+                    >
+                      <q-map-circle
+                        format="LatLon"
+                        :latitude="manualPin.latitude"
+                        :longitude="manualPin.longitude"
+                        :showMarker="true"
+                        :shape="config.markerShape"
+                        :color="config.markerColor"
+                        :outline-color="config.markerOutlineColor"
+                        :label="t('pinLabel')"
+                        @latitude="v => update({ [keys.latitude]: v })"
+                        @longitude="v => update({ [keys.longitude]: v })"
+                      />
+                    </q-map>
+                  </div>
+                  <div class="tap__row q-mt-sm">
+                    <span
+                      class="tap__muted"
+                      role="status"
+                    >{{ t('pinAt', { lat: formatCoord(model[keys.latitude]), lng: formatCoord(model[keys.longitude]) }) }}</span>
+                    <q-btn
+                      v-if="config.allowGeoLocation"
+                      class="tap__quiet-btn"
+                      no-caps
+                      unelevated
+                      :loading="locating"
+                      :label="t('movePinToMyLocation')"
+                      @click="pinMyLocation"
+                    />
+                    <a
+                      href="#"
+                      class="tap__link"
+                      @click.prevent="removePin"
+                    >{{ t('removePin') }}</a>
+                  </div>
+                </template>
+
+                <p
+                  v-if="locationError"
+                  class="tap__warning q-mt-sm"
+                  role="status"
+                >{{ locationError }}</p>
+              </div>
+            </fieldset>
+          </template>
+
+          <!-- Address chosen. The title stays above it, as the field's label -->
+          <div v-else-if="isSelected">
+            <!-- Change sits at the right of the title, where Cancel shows after clicking it -->
             <div
-              v-if="panelMore"
-              class="tap__map-panel-more"
-              aria-hidden="true"
+              v-if="config.title"
+              class="form-label-row tap__title-row tap__selected-title"
             >
-              <svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-              {{ t('scrollForMore') }}
+              <span class="form-label">{{ config.title }}</span>
+              <a
+                href="#"
+                class="tap__link tap__change"
+                @click.prevent="changeAddress"
+              >{{ t('change') }}<span class="visually-hidden"> {{ t('changeHidden') }}</span></a>
+            </div>
+            <div class="tap__selected-head">
+              <div class="tap__selected-text">
+                <div class="tap__selected-line">{{ selected.line || selected.label }}</div>
+                <div
+                  v-if="selected.locality"
+                  class="tap__muted"
+                >{{ selected.locality }}</div>
+              </div>
+              <a
+                v-if="!config.title"
+                href="#"
+                class="tap__link tap__change"
+                @click.prevent="changeAddress"
+              >{{ t('change') }}<span class="visually-hidden"> {{ t('changeHidden') }}</span></a>
+            </div>
+
+            <div class="tap__selected-body q-mt-md">
+              <div
+                v-if="config.showMap && selectedHasPoint && staticMapUrl && !staticMapFailed"
+                class="tap__map tap__map--small tap__static-frame"
+              >
+                <span
+                  v-if="!staticMapLoaded"
+                  class="tap__static-loading"
+                  aria-hidden="true"
+                >{{ t('loadingMap') }}</span>
+                <img
+                  :key="staticMapUrl"
+                  :src="staticMapUrl"
+                  :alt="t('mapAlt', { address: selected.line || selected.label })"
+                  class="tap__static-map"
+                  :class="{ 'tap__static-map--loaded': staticMapLoaded }"
+                  @load="staticMapLoaded = true"
+                  @error="staticMapFailed = true"
+                >
+                <!-- Same pin as the selected marker on the results map. The map is centred on the address, so its tip sits in the middle -->
+                <svg
+                  v-if="staticMapLoaded"
+                  class="tap__static-pin"
+                  viewBox="0 0 30 40"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path
+                    d="M15 1.5C7.5 1.5 1.5 7.4 1.5 14.8c0 9.9 13.5 23.7 13.5 23.7s13.5-13.8 13.5-23.7C28.5 7.4 22.5 1.5 15 1.5z"
+                    :fill="config.selectedMarkerColor"
+                    :stroke="config.markerOutlineColor"
+                    stroke-width="2.5"
+                  />
+                  <circle cx="15" cy="15" r="5.5" :fill="config.markerOutlineColor" />
+                </svg>
+                <!-- Short label next to the pin, as on the results map. Hidden from screen readers: the heading above says the same -->
+                <span
+                  v-if="staticMapLoaded && staticPinLabel"
+                  class="tap__static-label"
+                  aria-hidden="true"
+                  :style="{ color: config.selectedMarkerColor, '--tap-halo': config.markerOutlineColor }"
+                >{{ staticPinLabel }}</span>
+              </div>
+              <dl class="tap__summary">
+                <div>
+                  <dt>{{ t('uprn') }}</dt>
+                  <dd class="tap__mono">{{ details && details.maskingNumber ? selected.uprn : (selected.reference || selected.uprn) }}</dd>
+                </div>
+                <div v-if="details && details.maskingNumber">
+                  <dt>{{ t('maskingNumber') }}</dt>
+                  <dd class="tap__mono">{{ details.maskingNumber }}</dd>
+                </div>
+                <div v-if="selected.dataSourceLabel">
+                  <dt>{{ t('dataSource') }}</dt>
+                  <dd>
+                    <span
+                      class="tap__tag"
+                      :class="selected.temporary ? 'tap__tag--info' : 'tap__tag--grey'"
+                    >{{ selected.dataSourceLabel }}</span>
+                  </dd>
+                </div>
+                <div v-if="details && details.classification">
+                  <dt>{{ t('classification') }}</dt>
+                  <dd>
+                    {{ details.classification.title }} <span class="tap__mono tap__muted">({{ details.classification.code }})</span>
+                    <span
+                      v-if="details.classification.path"
+                      class="tap__dd-sub"
+                    >{{ details.classification.path }}</span>
+                  </dd>
+                </div>
+                <div v-if="status">
+                  <dt>{{ t('status') }}</dt>
+                  <dd><span class="tap__tag tap__tag--ok">{{ status }}</span></dd>
+                </div>
+                <div v-if="hierarchy && hierarchy.parentUprn">
+                  <dt>{{ t('hierarchy') }}</dt>
+                  <dd>
+                    {{ t('partOf', { parent: hierarchy.parentAddressLabel || t('aParentProperty') }) }}
+                    <span class="tap__dd-sub"><span class="tap__mono">{{ t('uprn') }} {{ hierarchy.parentUprn }}</span> · {{ t('propertiesUnder', { count: hierarchy.siblingCount, properties: hierarchy.siblingCount === 1 ? t('property') : t('properties') }) }}</span>
+                  </dd>
+                </div>
+                <div v-else-if="hierarchy && hierarchy.childrenCount > 0">
+                  <dt>{{ t('hierarchy') }}</dt>
+                  <dd>{{ t('parentOf', { count: hierarchy.childrenCount, properties: hierarchy.childrenCount === 1 ? t('property') : t('properties') }) }}</dd>
+                </div>
+                <div v-if="loadingDetails">
+                  <dt class="visually-hidden">{{ t('details') }}</dt>
+                  <dd
+                    class="tap__muted tap__small"
+                    role="status"
+                  >{{ t('loadingDetails') }}</dd>
+                </div>
+                <div v-else-if="!details && detailsUnavailable === selected.uprn">
+                  <dt class="visually-hidden">{{ t('details') }}</dt>
+                  <dd
+                    class="tap__muted tap__small"
+                    role="status"
+                  >
+                    {{ t('detailsUnavailable') }}
+                    <a
+                      href="#"
+                      class="tap__link"
+                      @click.prevent="loadDetails(selected, { retry: true })"
+                    >{{ t('tryAgain') }}</a>
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+
+          <!-- Search -->
+          <div v-else>
+            <q-btn
+              v-if="isPhone && config.allowGeoLocation"
+              class="tap__quiet-btn full-width q-mb-md"
+              no-caps
+              unelevated
+              :loading="locating"
+              :label="nearMe ? t('stopUsingMyLocation') : t('useMyLocation')"
+              :aria-pressed="nearMe ? 'true' : 'false'"
+              @click="toggleNearMe"
+            />
+
+            <div
+              class="form-group"
+              :class="{ 'form-group--error': hasError }"
+            >
+              <div class="form-label-row tap__title-row">
+                <label
+                  :for="inputId(config.id)"
+                  class="form-label"
+                >{{ isPhone && config.allowGeoLocation ? t('orSearch') : config.title }}</label>
+                <!-- After "Change": back to the chosen address, in the same place as Change -->
+                <a
+                  v-if="changing && selected"
+                  href="#"
+                  class="tap__link tap__change"
+                  @click.prevent="keepAddress"
+                >{{ t('keepAddress') }}<span class="visually-hidden"> {{ t('keepAddressHidden', { address: selected.label }) }}</span></a>
+              </div>
+              <div
+                v-if="config.subtitle"
+                :id="inputId(config.id) + '-hint'"
+                class="form-hint"
+              >{{ config.subtitle }}</div>
+              <p
+                v-if="hasError"
+                :id="inputId(config.id) + '-error'"
+                class="form-error-message"
+              >
+                <span class="visually-hidden">{{ t('error') }} </span>{{ errorMessage }}
+              </p>
+              <div class="tap__search">
+                <q-input
+                  :for="inputId(config.id)"
+                  :model-value="query"
+                  type="search"
+                  outlined
+                  dense
+                  hide-bottom-space
+                  class="tap__search-input"
+                  autocomplete="off"
+                  :placeholder="config.placeholder"
+                  :aria-invalid="hasError ? 'true' : 'false'"
+                  :aria-describedby="searchDescribedBy"
+                  @update:model-value="onType"
+                  @keydown.enter.prevent="search(1)"
+                />
+                <q-btn
+                  class="tap__search-btn"
+                  no-caps
+                  unelevated
+                  :loading="searching"
+                  :label="t('search')"
+                  @click="search(1)"
+                />
+              </div>
+            </div>
+
+            <div
+              v-if="!isPhone && (config.allowGeoLocation || (config.allowManualEntry && !hasSearched))"
+              class="tap__row q-mt-md"
+            >
+              <q-btn
+                v-if="config.allowGeoLocation"
+                class="tap__quiet-btn"
+                no-caps
+                unelevated
+                :loading="locating"
+                :label="nearMe ? t('stopUsingMyLocation') : t('useMyLocation')"
+                :aria-pressed="nearMe ? 'true' : 'false'"
+                @click="toggleNearMe"
+              />
+              <a
+                v-if="config.allowManualEntry && !hasSearched"
+                href="#"
+                class="tap__link"
+                @click.prevent="enterManually"
+              >{{ t('cantFind') }}</a>
+            </div>
+
+            <p
+              v-if="locationError"
+              class="tap__warning q-mt-md"
+              role="status"
+            >{{ locationError }}</p>
+
+            <!-- Search unavailable -->
+            <div
+              v-if="searchFailed"
+              class="tap__banner tap__banner--change q-mt-md"
+              role="status"
+            >
+              <b>{{ t('searchUnavailable') }}</b>
+              <div>{{ config.allowManualEntry ? t('searchUnavailableHintManual') : t('searchUnavailableHint') }}</div>
+              <q-btn
+                class="tap__quiet-btn q-mt-sm"
+                no-caps
+                unelevated
+                :label="t('tryAgain')"
+                @click="goToPage(page)"
+              />
+            </div>
+
+            <!-- Too many matches -->
+            <div
+              v-else-if="tooMany"
+              class="tap__banner tap__banner--change q-mt-md"
+              role="status"
+            >
+              <b>{{ t('tooMany', { count: config.tooManyResults, query: lastQuery }) }}</b>
+              <div>{{ t('tooManyHint') }}</div>
+            </div>
+
+            <!-- No matches -->
+            <div
+              v-else-if="hasSearched && totalHits === 0 && !searching"
+              class="tap__banner tap__banner--change q-mt-md"
+              role="status"
+            >
+              <b>{{ t('noMatches', { query: lastQuery }) }}</b>
+              <div>{{ t('noMatchesHint') }}</div>
+            </div>
+
+            <!-- Results -->
+            <div
+              v-else-if="results.length > 0"
+              class="tap__results"
+              :class="{ 'tap__results--busy': searching }"
+              :aria-busy="searching ? 'true' : 'false'"
+            >
+              <div class="tap__row tap__results-head q-mt-md">
+                <p
+                  class="tap__count"
+                  role="status"
+                >{{ searching ? t('searching') : resultsSummary }}</p>
+                <a
+                  v-if="config.showMap && resultsWithPoints.length > 0"
+                  href="#"
+                  class="tap__link tap__small"
+                  :aria-expanded="showResultsMap ? 'true' : 'false'"
+                  @click.prevent="showResultsMap = !showResultsMap"
+                >{{ showResultsMap ? t('hideMap') : t('showOnMap') }}</a>
+              </div>
+
+              <p
+                v-if="showResultsMap"
+                class="tap__muted tap__small q-mt-sm q-mb-none"
+              >{{ mapHint }}</p>
+              <div
+                v-if="showResultsMap"
+                class="tap__map q-mt-sm"
+              >
+                <q-map
+                  v-bind="config.map || {}"
+                  :access-token="mapboxAccessToken"
+                  :key="`results-${page}-${lastQuery}`"
+                  :locked="true"
+                  :draggable="true"
+                  :focus-on="mapFocus"
+                  @zoom="mapZoom = $event"
+                >
+                  <!-- One pin per spot: addresses at the same point (e.g. units in one building) share a pin with a count -->
+                  <q-map-circle
+                    v-for="g in resultGroups"
+                    :key="g.key"
+                    format="LatLon"
+                    :latitude="g.latitude"
+                    :longitude="g.longitude"
+                    :showMarker="true"
+                    :locked="true"
+                    :shape="config.markerShape"
+                    :color="config.markerColor"
+                    :selected="groupSelected(g)"
+                    :selected-color="config.selectedMarkerColor"
+                    :selected-label="config.showSelectedMarkerLabel === false ? '' : groupLabel(g)"
+                    :outline-color="config.markerOutlineColor"
+                    :popup-action-color="config.popupActionColor"
+                    :popup-action-text-color="config.popupActionTextColor"
+                    :popup-secondary-text-color="config.popupSecondaryTextColor"
+                    :marker-label="g.items.length > 1 ? t('groupLabel', { count: g.items.length }) : ''"
+                    :hover-label="g.items.length > 1 ? t('groupHere', { count: g.items.length }) : (g.items[0].line || g.items[0].label)"
+                    @click="openPanel(g)"
+                  />
+                  <q-map-circle
+                    v-if="nearMe && nearMePosition"
+                    format="LatLon"
+                    :latitude="nearMePosition.lat"
+                    :longitude="nearMePosition.lng"
+                    :showMarker="true"
+                    :locked="true"
+                    :color="config.currentLocationMarkerColor"
+                    :outline-color="config.markerOutlineColor"
+                    :label="t('youAreHere')"
+                  />
+                </q-map>
+                <!-- Details of the marker the user clicked, in a panel over the left of the map (like Google Maps) -->
+                <div
+                  v-if="panel"
+                  class="tap__map-panel"
+                  role="region"
+                  :aria-label="panelTitle"
+                  :style="panelHeight ? { maxHeight: `${panelHeight}px` } : null"
+                >
+                  <div class="tap__map-panel-head">
+                    <div class="tap__map-panel-title">{{ panelTitle }}</div>
+                    <button
+                      type="button"
+                      class="tap__map-panel-close"
+                      :aria-label="t('close')"
+                      @click="closePanel"
+                    >
+                      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                    </button>
+                  </div>
+                  <ul
+                    ref="panelList"
+                    class="tap__map-panel-list"
+                    @scroll="checkPanelScroll"
+                  >
+                    <li
+                      v-for="r in panel.items"
+                      :key="r.uprn"
+                      class="tap__map-panel-item"
+                      :class="{ 'tap__map-panel-item--chosen': r.uprn === model[keys.uprn] }"
+                    >
+                      <div class="tap__map-panel-line">{{ r.line || r.label }}</div>
+                      <div
+                        v-if="r.locality"
+                        class="tap__muted tap__small"
+                      >{{ r.locality }}</div>
+                      <div class="tap__muted tap__small">
+                        {{ t('uprn') }} <span class="tap__mono">{{ r.uprn }}</span>
+                        <span
+                          v-if="r.dataSourceLabel"
+                          class="tap__tag q-ml-xs"
+                          :class="r.temporary ? 'tap__tag--info' : 'tap__tag--grey'"
+                        >{{ r.dataSourceLabel }}</span>
+                      </div>
+                      <button
+                        type="button"
+                        class="tap__map-panel-choose"
+                        :style="{ background: config.popupActionColor, color: config.popupActionTextColor }"
+                        :aria-label="`${config.markerActionLabel || t('chooseThisAddress')}: ${r.label}`"
+                        @click="choosePanelItem(r)"
+                      >{{ r.uprn === model[keys.uprn] ? t('chosen') : (config.markerActionLabel || t('chooseThisAddress')) }}</button>
+                    </li>
+                  </ul>
+                  <!-- Says there is more below until the list is scrolled to the end -->
+                  <div
+                    v-if="panelMore"
+                    class="tap__map-panel-more"
+                    aria-hidden="true"
+                  >
+                    <svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                    {{ t('scrollForMore') }}
+                  </div>
+                </div>
+              </div>
+
+              <fieldset class="tap__fieldset q-mt-sm">
+                <legend class="visually-hidden">{{ t('chooseTheAddress') }}</legend>
+                <div class="tap__list">
+                  <label
+                    v-for="r in results"
+                    :key="r.uprn"
+                    class="tap__option"
+                    :class="{ 'tap__option--selected': r.uprn === model[keys.uprn] }"
+                  >
+                    <input
+                      type="radio"
+                      :name="inputId(config.id) + '-choice'"
+                      :value="r.uprn"
+                      :checked="r.uprn === model[keys.uprn]"
+                      @click="choose(r)"
+                    >
+                    <span class="tap__option-text">
+                      <span class="tap__option-line">{{ r.line || r.label }}</span>
+                      <span class="tap__option-meta">
+                        <template v-if="r.locality">{{ r.locality }} · </template><span class="tap__mono">{{ t('uprn') }} {{ r.uprn }}</span>
+                      </span>
+                    </span>
+                    <span
+                      v-if="r.dataSourceLabel"
+                      class="tap__tag"
+                      :class="r.temporary ? 'tap__tag--info' : 'tap__tag--grey'"
+                      :title="r.dataSource"
+                    >{{ r.temporary && isPhone ? t('temporary') : r.dataSourceLabel }}</span>
+                  </label>
+                </div>
+              </fieldset>
+
+              <div
+                v-if="totalPages > 1"
+                class="tap__row q-mt-sm"
+              >
+                <span class="tap__muted tap__small">{{ t('showingRange', { first: firstShown, last: lastShown, total: totalHits }) }}</span>
+                <q-pagination
+                  :model-value="page"
+                  class="tap__pagination"
+                  :max="totalPages"
+                  :max-pages="isPhone ? 3 : 5"
+                  direction-links
+                  boundary-links
+                  :disable="searching"
+                  @update:model-value="goToPage"
+                />
+              </div>
+            </div>
+
+            <div
+              v-if="config.allowManualEntry && (hasSearched || isPhone)"
+              class="q-mt-md"
+            >
+              <a
+                href="#"
+                class="tap__link"
+                @click.prevent="enterManually"
+              >{{ t('cantFind') }}</a>
             </div>
           </div>
         </div>
-
-        <fieldset class="tap__fieldset q-mt-sm">
-          <legend class="sr-only">{{ t('chooseTheAddress') }}</legend>
-          <div class="tap__list">
-            <label
-              v-for="r in results"
-              :key="r.uprn"
-              class="tap__option"
-              :class="{ 'tap__option--selected': r.uprn === model[keys.uprn] }"
-            >
-              <input
-                type="radio"
-                :name="inputId(config.id) + '-choice'"
-                :value="r.uprn"
-                :checked="r.uprn === model[keys.uprn]"
-                @click="choose(r)"
-              >
-              <span class="tap__option-text">
-                <span class="tap__option-line">{{ r.line || r.label }}</span>
-                <span class="tap__option-meta">
-                  <template v-if="r.locality">{{ r.locality }} · </template><span class="tap__mono">{{ t('uprn') }} {{ r.uprn }}</span>
-                </span>
-              </span>
-              <span
-                v-if="r.dataSourceLabel"
-                class="tap__tag"
-                :class="r.temporary ? 'tap__tag--info' : 'tap__tag--grey'"
-                :title="r.dataSource"
-              >{{ r.temporary && isPhone ? t('temporary') : r.dataSourceLabel }}</span>
-            </label>
-          </div>
-        </fieldset>
-
-        <div
-          v-if="totalPages > 1"
-          class="tap__row q-mt-sm"
-        >
-          <span class="tap__muted tap__small">{{ t('showingRange', { first: firstShown, last: lastShown, total: totalHits }) }}</span>
-          <q-pagination
-            :model-value="page"
-            class="tap__pagination"
-            :max="totalPages"
-            :max-pages="isPhone ? 3 : 5"
-            direction-links
-            boundary-links
-            :disable="searching"
-            @update:model-value="goToPage"
-          />
-        </div>
       </div>
-
-      <div
-        v-if="config.allowManualEntry && (hasSearched || isPhone)"
-        class="q-mt-md"
-      >
-        <a
-          href="#"
-          class="tap__link"
-          @click.prevent="enterManually"
-        >{{ t('cantFind') }}</a>
-      </div>
-    </div>
-  </div>
+    </q-card-section>
+  </q-card>
 </template>
 
 <script>
@@ -683,6 +701,11 @@ export default {
     validation: { type: Object, default: null },
     invalidFields: { type: Object, default: null },
     execute: { type: Function, default: null },
+    // The host's message for a field's current error: (id, { title, ask }) => message.
+    // The error summary uses it too, so both say the same thing
+    fieldErrorMessage: { type: Function, default: null },
+    // Space above and below the question, as other inputs have (cardscript spacing class, e.g. space-py-2)
+    spacingClass: { type: String, default: null },
     // Defaults to process.env.MAPBOX_ACCESS_TOKEN, as @wmfs/quasar-map-mapbox uses
     mapboxAccessToken: { type: String, default: null }
   },
@@ -840,6 +863,8 @@ export default {
       return !!(v && v.$error)
     },
     errorMessage () {
+      const fromHost = this.hostMessage(this.config.id, { title: this.config.title, ask: 'select' })
+      if (fromHost) return fromHost
       const invalid = this.invalidFields && this.invalidFields[this.config.id]
       if (invalid && Array.isArray(invalid.messages) && invalid.messages.length) return invalid.messages.join(' ')
       return this.config.validation.message
@@ -908,8 +933,23 @@ export default {
       const text = custom !== null ? custom : (DEFAULT_TEXT[key] || key)
       return text.replace(/\{(\w+)\}/g, (match, name) => (vars[name] !== undefined && vars[name] !== null ? String(vars[name]) : ''))
     },
+    // Same ids as other inputs, so the error summary's links and focusField find them
     inputId (id) {
-      return `tap-${id}`
+      return `cardscript-input-${id}`
+    },
+    hostMessage (id, field) {
+      if (typeof this.fieldErrorMessage !== 'function') return null
+      try {
+        return this.fieldErrorMessage(id, field) || null
+      } catch (err) {
+        console.log('Address picker could not get the error message for', id, err)
+        return null
+      }
+    },
+    // Shared input widths: postcode, 10 or 20 characters ("short" is the old name for postcode)
+    widthClass (field) {
+      const width = field.width === 'short' ? 'postcode' : String(field.width || '')
+      return ['postcode', '10', '20'].includes(width) ? `input-width-${width}` : null
     },
     runExecution (options) {
       if (this.execute) return this.execute(options)
@@ -1008,10 +1048,14 @@ export default {
       const v = this.validation && this.validation[id]
       if (v && typeof v.$touch === 'function') v.$touch()
     },
+    // The host's message when it has fieldErrorMessage (the card's wording reaches it through the
+    // validation messages); the picker's own wording below is only for hosts without it
     fieldError (id) {
       const v = this.validation && this.validation[id]
       if (!v || !v.$error) return null
       const field = this.config.manualEntryFields.find(f => f.id === id)
+      const fromHost = this.hostMessage(id, { title: field ? field.title : '', ask: 'enter' })
+      if (fromHost) return fromHost
       if (!field) {
         const invalid = this.invalidFields && this.invalidFields[id]
         return invalid && Array.isArray(invalid.messages) && invalid.messages.length ? invalid.messages.join(' ') : this.t('checkThisField')
@@ -1020,7 +1064,7 @@ export default {
       if ((failed('required') || failed('requiredIf')) && !this.model[id]) {
         return field.message || this.t('enterField', { field: field.title.toLowerCase() })
       }
-      if (failed('postcode')) return field.invalidMessage || this.t('postcodeInvalid')
+      if (failed('postcode')) return this.t('postcodeInvalid')
       return field.message || this.t('checkField', { field: field.title.toLowerCase() })
     },
     describedBy (field) {
@@ -1032,7 +1076,8 @@ export default {
     formatCoord (v) {
       return Number(v).toFixed(5)
     },
-    onType () {
+    onType (value) {
+      this.query = value || ''
       clearTimeout(this.typingTimer)
       if (!this.config.searchAsYouType) return
       if (this.query.trim().length < MIN_TYPED_LENGTH) return
@@ -1436,57 +1481,43 @@ function normalise (s) {
   color: var(--tap-ink);
 }
 
-.tap__panel {
-  background: var(--tap-panel);
-  padding: 24px;
+/* One panel, as a Container (q-card no-shadow q-my-md, q-card-section). The label, hint, error and
+   input styles are the host app's shared ones (form-group, form-label, form-hint, form-error-message) */
+
+/* Inside a Container: the Container is the panel */
+.q-card__section .tap { margin: 0; background: transparent; box-shadow: none; }
+.q-card__section .tap > .q-card__section { padding: 0; }
+
+/* No line under the question: the panel shows where it ends, as for other inputs */
+.tap__body {
   display: flex;
   flex-direction: column;
 }
-.tap--phone .tap__panel { padding: 16px; }
 
-.tap__heading { font-size: 24px; font-weight: 700; line-height: 1.2; }
-
-.tap__field + .tap__field { margin-top: 18px; }
-.tap__field--error { border-left: 4px solid var(--tap-danger); padding-left: 16px; }
-.tap__field--short .tap__input { max-width: 180px; }
-
-.tap__label { display: block; font-weight: 700; font-size: 16px; }
-.tap__label--large { font-size: 19px; }
+.tap__manual { margin-top: var(--space-4, 16px); }
+.tap__legend { display: block; padding: 0; margin-bottom: var(--space-4, 16px); }
+.tap__manual .tap__banner { margin-bottom: var(--space-4, 16px); }
+.tap__field + .tap__field { margin-top: var(--space-4, 16px); }
 .tap__optional { font-weight: 400; color: var(--tap-ink-2); }
-.tap__hint { margin: 4px 0 8px; color: var(--tap-ink-2); }
-.tap__error-message { margin: 0 0 8px; color: var(--tap-danger-ink); font-weight: 700; }
-.tap__label + .tap__input { margin-top: 6px; }
 
-.tap__input {
-  width: 100%;
-  height: 44px;
-  box-sizing: border-box;
-  border: 2px solid var(--tap-ink);
-  border-radius: 4px;
-  padding: 0 12px;
-  font: inherit;
-  font-size: 17px;
-  background: var(--tap-panel);
-  color: var(--tap-ink);
+/* Search box with the Search button joined to its right */
+.tap__search { display: flex; margin-top: var(--space-1, 4px); }
+.tap__search-input { flex: 1; min-width: 0; }
+.tap__search-input :deep(.q-field__control),
+.tap__search-input :deep(.q-field__control:before) {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
 }
-.tap__input:focus {
-  outline: 3px solid var(--tap-focus);
-  outline-offset: 0;
-  box-shadow: inset 0 0 0 2px var(--tap-ink);
-}
-.tap__field--error .tap__input { border-color: var(--tap-danger); }
-
-.tap__search { display: flex; }
-.tap__search-input { flex: 1; min-width: 0; border-right: 0; border-radius: 4px 0 0 4px; }
 .tap__search-btn {
-  min-height: 44px;
-  border: 2px solid var(--tap-ink);
-  border-radius: 0 4px 4px 0;
+  min-height: var(--touch-target, 44px);
+  border: 2px solid var(--colour-border-input, var(--tap-ink));
+  border-left: 0;
+  border-radius: 0 var(--radius-input, 0) var(--radius-input, 0) 0;
   background: var(--tap-neutral-soft);
   color: var(--tap-ink);
   font-weight: 600;
 }
-.tap__field--error .tap__search-btn { border-color: var(--tap-danger); }
+.form-group--error .tap__search-btn { border-color: var(--colour-danger, var(--tap-danger)); }
 
 .tap__quiet-btn {
   background: var(--tap-neutral-soft);
@@ -1620,15 +1651,4 @@ function normalise (s) {
 .tap__pagination { margin-left: auto; }
 .tap--phone .tap__pagination { margin-left: 0; }
 
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
-}
 </style>
