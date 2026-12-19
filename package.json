@@ -28,7 +28,7 @@
     "@wmfs/cardscript-extract-defaults": "1.69.0",
     "@wmfs/cardscript-schema": "1.50.0",
     "@wmfs/cardscript-to-quasar": "1.287.0",
-    "@wmfs/cardscript-to-vuelidate": "1.72.0",
+    "@wmfs/cardscript-to-vuelidate": "1.73.0",
     "chai": "4.5.0",
     "conventional-changelog-conventionalcommits": "9.3.1",
     "cz-conventional-changelog": "6.1.3",
